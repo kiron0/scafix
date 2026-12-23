@@ -92,11 +92,7 @@ describe.sequential('t3Adapter', () => {
 
     expect(mocks.exec).toHaveBeenCalledWith(
       'npx',
-      expect.arrayContaining([
-        'create-t3-app@latest',
-        'demo-t3-git',
-        '--noGit',
-      ]),
+      expect.arrayContaining(['create-t3-app@latest', 'demo-t3-git', '--noGit']),
       expect.objectContaining({ cwd: tempDir, stdio: 'inherit' })
     );
   });

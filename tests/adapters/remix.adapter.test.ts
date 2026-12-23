@@ -88,11 +88,7 @@ describe.sequential('remixAdapter', () => {
 
     expect(mocks.exec).toHaveBeenCalledWith(
       'npx',
-      expect.arrayContaining([
-        'create-react-router@latest',
-        'demo-remix-git',
-        '--no-git-init',
-      ]),
+      expect.arrayContaining(['create-react-router@latest', 'demo-remix-git', '--no-git-init']),
       expect.objectContaining({ cwd: tempDir, stdio: 'inherit' })
     );
   });
@@ -105,16 +101,9 @@ describe.sequential('remixAdapter', () => {
       projectName: 'demo-remix-non-tty',
     });
 
-    expect(mocks.promptRemixCustomizations).toHaveBeenCalledWith({
-      yes: true,
-    });
     expect(mocks.exec).toHaveBeenCalledWith(
       'npx',
-      expect.arrayContaining([
-        'create-react-router@latest',
-        'demo-remix-non-tty',
-        '--yes',
-      ]),
+      expect.arrayContaining(['create-react-router@latest', 'demo-remix-non-tty', '--yes']),
       expect.objectContaining({ cwd: tempDir, stdio: 'inherit' })
     );
   });

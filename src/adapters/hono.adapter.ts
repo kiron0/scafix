@@ -5,11 +5,7 @@ import { CliExitError } from '../utils/cli-error.js';
 import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
-import {
-  cleanupFailedScaffold,
-  createMissingParentDirectories,
-  reconcileGeneratedPackageJsonName,
-} from './shared/scaffold.js';
+import { reconcileGeneratedPackageJsonName, runScaffold } from './shared/scaffold.js';
 import {
   assertSupportedStackOverrides,
   resolveChoiceOverride,
@@ -57,6 +53,7 @@ export const honoAdapter: StackAdapter = {
 
     const promptedCustomizations = await promptHonoCustomizations({
       yes: shouldAcceptPromptDefaults(options),
+      answers: { template: resolveHonoTemplateOverride(options.template) },
     });
     const customizations = {
       ...promptedCustomizations,
@@ -84,15 +81,10 @@ export const honoAdapter: StackAdapter = {
 
     const projectPath = join(process.cwd(), directory);
     const { cmd, args } = pmCommands[packageManager] ?? pmCommands.npm;
-    let createdParentDirectories: string[] = [];
 
-    try {
-      createdParentDirectories = await createMissingParentDirectories(projectPath);
+    await runScaffold(projectPath, async () => {
       await exec(cmd, args, { cwd: process.cwd(), stdio: 'inherit' });
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
-    } catch (error) {
-      await cleanupFailedScaffold(projectPath, createdParentDirectories);
-      throw error;
-    }
+    });
   },
 };

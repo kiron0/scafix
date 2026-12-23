@@ -234,6 +234,17 @@ describe('createCommand', () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
+  it('falls back to the default project name in --yes mode without a TTY', async () => {
+    setStdinTty(false);
+    mocks.promptProjectName.mockResolvedValue('my-project');
+
+    await createCommand('vite', { yes: true });
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ directory: 'my-project', projectName: 'my-project' })
+    );
+  });
+
   it('fails fast when interactive prompts would be needed without a TTY', async () => {
     setStdinTty(false);
 

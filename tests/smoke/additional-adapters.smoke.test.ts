@@ -56,191 +56,231 @@ describeIf.sequential('additional adapter smoke', () => {
     await rm(tempDir, { force: true, recursive: true });
   });
 
-  itQuickNpmIf('quick smoke scaffolds and builds a representative Angular project', async () => {
-    const projectName = 'smoke-angular-quick-app';
+  itQuickNpmIf(
+    'quick smoke scaffolds and builds a representative Angular project',
+    async () => {
+      const projectName = 'smoke-angular-quick-app';
 
-    await angularAdapter.create({
-      directory: projectName,
-      packageManager: 'npm',
-      projectName,
-      yes: true,
-    });
+      await angularAdapter.create({
+        directory: projectName,
+        packageManager: 'npm',
+        projectName,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
+      const projectPath = join(tempDir, projectName);
+      const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
 
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'angular.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'src', 'main.ts'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, '.git'))).rejects.toThrow();
-    expect(packageJson.name).toBe(projectName);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'angular.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'src', 'main.ts'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, '.git'))).rejects.toThrow();
+      expect(packageJson.name).toBe(projectName);
 
-    runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
-  }, 300000);
+      runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
+    },
+    300000
+  );
 
-  itNpmIf('scaffolds and builds a real Angular project', async () => {
-    const projectName = 'smoke-angular-app';
+  itNpmIf(
+    'scaffolds and builds a real Angular project',
+    async () => {
+      const projectName = 'smoke-angular-app';
 
-    await angularAdapter.create({
-      directory: projectName,
-      packageManager: 'npm',
-      projectName,
-      yes: true,
-    });
+      await angularAdapter.create({
+        directory: projectName,
+        packageManager: 'npm',
+        projectName,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
+      const projectPath = join(tempDir, projectName);
+      const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
 
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'angular.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'src', 'main.ts'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, '.git'))).rejects.toThrow();
-    expect(packageJson.name).toBe(projectName);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'angular.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'src', 'main.ts'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, '.git'))).rejects.toThrow();
+      expect(packageJson.name).toBe(projectName);
 
-    runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
-  }, 300000);
+      runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
+    },
+    300000
+  );
 
-  itNpmIf('scaffolds and builds a real Angular project with zard/ui', async () => {
-    const projectName = 'smoke-angular-zard-app';
+  itNpmIf(
+    'scaffolds and builds a real Angular project with zard/ui',
+    async () => {
+      const projectName = 'smoke-angular-zard-app';
 
-    await angularAdapter.create({
-      directory: projectName,
-      packageManager: 'npm',
-      projectName,
-      style: 'css',
-      yes: true,
-      zard: true,
-    });
+      await angularAdapter.create({
+        directory: projectName,
+        packageManager: 'npm',
+        projectName,
+        style: 'css',
+        yes: true,
+        zard: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
-    const componentsJson = JSON.parse(await readFile(join(projectPath, 'components.json'), 'utf8'));
+      const projectPath = join(tempDir, projectName);
+      const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
+      const componentsJson = JSON.parse(
+        await readFile(join(projectPath, 'components.json'), 'utf8')
+      );
 
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'components.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'angular.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'src', 'main.ts'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, '.git'))).rejects.toThrow();
-    expect(packageJson.name).toBe(projectName);
-    expect(componentsJson.style).toBe('css');
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'components.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'angular.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'src', 'main.ts'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, '.git'))).rejects.toThrow();
+      expect(packageJson.name).toBe(projectName);
+      expect(componentsJson.style).toBe('css');
 
-    runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
-  }, 300000);
+      runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
+    },
+    300000
+  );
 
-  itNpmIf('scaffolds a real Remix project', async () => {
-    const projectName = 'smoke-remix-app';
+  itNpmIf(
+    'scaffolds a real Remix project',
+    async () => {
+      const projectName = 'smoke-remix-app';
 
-    await remixAdapter.create({
-      directory: projectName,
-      packageManager: 'npm',
-      projectName,
-      yes: true,
-    });
+      await remixAdapter.create({
+        directory: projectName,
+        packageManager: 'npm',
+        projectName,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
+      const projectPath = join(tempDir, projectName);
+      const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
 
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'app', 'root.tsx'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, '.git'))).rejects.toThrow();
-    expect(packageJson.name).toBe(projectName);
-  }, 300000);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'app', 'root.tsx'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, '.git'))).rejects.toThrow();
+      expect(packageJson.name).toBe(projectName);
+    },
+    300000
+  );
 
-  itNpmIf('scaffolds and builds a real Fastify project', async () => {
-    const projectName = 'smoke-fastify-app';
+  itNpmIf(
+    'scaffolds and builds a real Fastify project',
+    async () => {
+      const projectName = 'smoke-fastify-app';
 
-    await fastifyAdapter.create({
-      directory: projectName,
-      packageManager: 'npm',
-      projectName,
-      yes: true,
-    });
+      await fastifyAdapter.create({
+        directory: projectName,
+        packageManager: 'npm',
+        projectName,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
+      const projectPath = join(tempDir, projectName);
+      const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
 
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'src', 'app.ts'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, '.git'))).rejects.toThrow();
-    expect(packageJson.name).toBe(projectName);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'src', 'app.ts'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, '.git'))).rejects.toThrow();
+      expect(packageJson.name).toBe(projectName);
 
-    runGeneratedCommand(projectPath, 'npm', ['run', 'build:ts']);
-  }, 300000);
+      runGeneratedCommand(projectPath, 'npm', ['run', 'build:ts']);
+    },
+    300000
+  );
 
-  itBunIf('scaffolds a real Elysia project', async () => {
-    const projectName = 'smoke-elysia-app';
+  itBunIf(
+    'scaffolds a real Elysia project',
+    async () => {
+      const projectName = 'smoke-elysia-app';
 
-    await elysiaAdapter.create({
-      directory: projectName,
-      packageManager: 'bun',
-      projectName,
-      yes: true,
-    });
+      await elysiaAdapter.create({
+        directory: projectName,
+        packageManager: 'bun',
+        projectName,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
+      const projectPath = join(tempDir, projectName);
+      const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
 
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'src', 'index.ts'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, '.git'))).rejects.toThrow();
-    expect(packageJson.name).toBe(projectName);
-  }, 300000);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'src', 'index.ts'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, '.git'))).rejects.toThrow();
+      expect(packageJson.name).toBe(projectName);
+    },
+    300000
+  );
 
-  itNpmIf('scaffolds a real Expo project', async () => {
-    const projectName = 'smoke-expo-app';
+  itNpmIf(
+    'scaffolds a real Expo project',
+    async () => {
+      const projectName = 'smoke-expo-app';
 
-    await expoAdapter.create({
-      directory: projectName,
-      packageManager: 'npm',
-      projectName,
-      yes: true,
-    });
+      await expoAdapter.create({
+        directory: projectName,
+        packageManager: 'npm',
+        projectName,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
+      const projectPath = join(tempDir, projectName);
+      const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
 
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'app.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, '.git'))).rejects.toThrow();
-    expect(packageJson.name).toBe(projectName);
-  }, 300000);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'app.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, '.git'))).rejects.toThrow();
+      expect(packageJson.name).toBe(projectName);
+    },
+    300000
+  );
 
-  itTauriIf('scaffolds a real Tauri project', async () => {
-    const projectName = 'smoke-tauri-app';
+  itTauriIf(
+    'scaffolds a real Tauri project',
+    async () => {
+      const projectName = 'smoke-tauri-app';
 
-    await tauriAdapter.create({
-      directory: projectName,
-      packageManager: 'npm',
-      projectName,
-      yes: true,
-    });
+      await tauriAdapter.create({
+        directory: projectName,
+        packageManager: 'npm',
+        projectName,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
+      const projectPath = join(tempDir, projectName);
+      const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
 
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'src-tauri', 'tauri.conf.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, '.git'))).rejects.toThrow();
-    expect(packageJson.name).toBe(projectName);
-  }, 300000);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      await expect(
+        access(join(projectPath, 'src-tauri', 'tauri.conf.json'))
+      ).resolves.toBeUndefined();
+      await expect(access(join(projectPath, '.git'))).rejects.toThrow();
+      expect(packageJson.name).toBe(projectName);
+    },
+    300000
+  );
 
-  itNpmIf('scaffolds a real T3 project', async () => {
-    const projectName = 'smoke-t3-app';
+  itNpmIf(
+    'scaffolds a real T3 project',
+    async () => {
+      const projectName = 'smoke-t3-app';
 
-    await t3Adapter.create({
-      directory: projectName,
-      packageManager: 'npm',
-      projectName,
-      yes: true,
-    });
+      await t3Adapter.create({
+        directory: projectName,
+        packageManager: 'npm',
+        projectName,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
+      const projectPath = join(tempDir, projectName);
+      const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
 
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'src', 'app', 'page.tsx'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'prisma', 'schema.prisma'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, '.git'))).rejects.toThrow();
-    expect(packageJson.name).toBe(projectName);
-  }, 300000);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'src', 'app', 'page.tsx'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, 'prisma', 'schema.prisma'))).resolves.toBeUndefined();
+      await expect(access(join(projectPath, '.git'))).rejects.toThrow();
+      expect(packageJson.name).toBe(projectName);
+    },
+    300000
+  );
 });

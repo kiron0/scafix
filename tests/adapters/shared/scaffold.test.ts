@@ -1,8 +1,11 @@
 import { access, mkdtemp, mkdir, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { reconcileGeneratedPackageJsonName } from '../../../src/adapters/shared/scaffold.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  reconcileGeneratedPackageJsonName,
+  runScaffold,
+} from '../../../src/adapters/shared/scaffold.js';
 
 describe('shared scaffold helpers', () => {
   const tempDirs: string[] = [];
@@ -31,5 +34,38 @@ describe('shared scaffold helpers', () => {
 
     expect(packageJson.name).toBe('marketing-site');
     await expect(access(join(projectPath, '.git'))).rejects.toThrow();
+  });
+
+  it('never touches a directory that appeared before the scaffold started', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'scafix-shared-scaffold-'));
+    tempDirs.push(tempDir);
+    const projectPath = join(tempDir, 'web');
+    const task = vi.fn();
+    await mkdir(projectPath);
+    await writeFile(join(projectPath, 'notes.txt'), 'keep me');
+
+    await expect(runScaffold(projectPath, task)).rejects.toThrow('already exists');
+
+    expect(task).not.toHaveBeenCalled();
+    expect(await readFile(join(projectPath, 'notes.txt'), 'utf8')).toBe('keep me');
+  });
+
+  it('removes only what it created when the task fails', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'scafix-shared-scaffold-'));
+    tempDirs.push(tempDir);
+    const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(tempDir);
+    await mkdir(join(tempDir, 'apps'));
+    const projectPath = join(tempDir, 'apps', 'team', 'web');
+
+    await expect(
+      runScaffold(projectPath, async () => {
+        await mkdir(projectPath);
+        throw new Error('install failed');
+      })
+    ).rejects.toThrow('install failed');
+    cwdSpy.mockRestore();
+
+    await expect(access(join(tempDir, 'apps', 'team'))).rejects.toThrow();
+    await expect(access(join(tempDir, 'apps'))).resolves.toBeUndefined();
   });
 });

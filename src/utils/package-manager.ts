@@ -154,7 +154,10 @@ function parseYarnMajorVersion(version: string): number | null {
   return Number.isNaN(major) ? null : major;
 }
 
-export function getPackageManagerBinaryInvocation(command: string, args: string[]): {
+export function getPackageManagerBinaryInvocation(
+  command: string,
+  args: string[]
+): {
   command: string;
   args: string[];
   options: {

@@ -6,10 +6,9 @@ import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
 import {
-  cleanupFailedScaffold,
-  createMissingParentDirectories,
   installProjectDependencies,
   reconcileGeneratedPackageJsonName,
+  runScaffold,
 } from './shared/scaffold.js';
 import { assertSupportedStackOverrides, shouldAcceptPromptDefaults } from './shared/prompting.js';
 
@@ -17,7 +16,11 @@ function resolveBooleanOverride(value: unknown): boolean | undefined {
   return typeof value === 'boolean' ? value : undefined;
 }
 
-function setPackageSelection(packages: string[], name: string, enabled: boolean | undefined): string[] {
+function setPackageSelection(
+  packages: string[],
+  name: string,
+  enabled: boolean | undefined
+): string[] {
   if (enabled === undefined) {
     return packages;
   }
@@ -60,6 +63,13 @@ export const t3Adapter: StackAdapter = {
 
     const promptedCustomizations = await promptT3Customizations({
       yes: shouldAcceptPromptDefaults(options),
+      answers: {
+        appRouter: resolveBooleanOverride(options.appRouter),
+        trpc: resolveBooleanOverride(options.trpc),
+        prisma: resolveBooleanOverride(options.prisma),
+        tailwind: resolveBooleanOverride(options.tailwind),
+        nextAuth: resolveBooleanOverride(options.nextAuth),
+      },
     });
     const customizations = {
       ...promptedCustomizations,
@@ -84,10 +94,8 @@ export const t3Adapter: StackAdapter = {
     };
     const hasPackage = (pkg: string): boolean => customizations.packages.includes(pkg);
     const projectPath = join(process.cwd(), directory);
-    let createdParentDirectories: string[] = [];
 
-    try {
-      createdParentDirectories = await createMissingParentDirectories(projectPath);
+    await runScaffold(projectPath, async () => {
       await exec(
         'npx',
         [
@@ -112,9 +120,6 @@ export const t3Adapter: StackAdapter = {
       );
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
       await installProjectDependencies(projectPath, packageManager);
-    } catch (error) {
-      await cleanupFailedScaffold(projectPath, createdParentDirectories);
-      throw error;
-    }
+    });
   },
 };

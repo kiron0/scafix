@@ -7,10 +7,9 @@ import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
 import {
-  cleanupFailedScaffold,
-  createMissingParentDirectories,
   installProjectDependencies,
   reconcileGeneratedPackageJsonName,
+  runScaffold,
 } from './shared/scaffold.js';
 import {
   assertSupportedStackOverrides,
@@ -55,6 +54,7 @@ export const astroAdapter: StackAdapter = {
     const acceptDefaults = shouldAcceptPromptDefaults(options);
     const promptedCustomizations = await promptAstroCustomizations({
       yes: acceptDefaults,
+      answers: { template: resolveAstroTemplateOverride(options.template) },
     });
     const customizations = {
       ...promptedCustomizations,
@@ -120,10 +120,8 @@ export const astroAdapter: StackAdapter = {
 
     const projectPath = join(process.cwd(), directory);
     const { cmd, args } = pmCommands[packageManager] ?? pmCommands.npm;
-    let createdParentDirectories: string[] = [];
 
-    try {
-      createdParentDirectories = await createMissingParentDirectories(projectPath);
+    await runScaffold(projectPath, async () => {
       await exec(cmd, args, { cwd: process.cwd(), stdio: 'inherit' });
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
       if (!existsSync(join(projectPath, 'node_modules'))) {
@@ -132,9 +130,6 @@ export const astroAdapter: StackAdapter = {
         );
         await installProjectDependencies(projectPath, packageManager);
       }
-    } catch (error) {
-      await cleanupFailedScaffold(projectPath, createdParentDirectories);
-      throw error;
-    }
+    });
   },
 };

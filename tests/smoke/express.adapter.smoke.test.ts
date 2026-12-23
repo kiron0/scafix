@@ -50,81 +50,93 @@ describeIf.sequential('express adapter smoke', () => {
     await rm(tempDir, { force: true, recursive: true });
   });
 
-  itQuickIf('quick smoke installs, lints, and builds a representative TypeScript express scaffold', async () => {
-    const projectName = 'smoke-express-quick';
+  itQuickIf(
+    'quick smoke installs, lints, and builds a representative TypeScript express scaffold',
+    async () => {
+      const projectName = 'smoke-express-quick';
 
-    await expressAdapter.create({
-      directory: projectName,
-      dotenv: true,
-      eslint: true,
-      packageManager: 'npm',
-      pattern: 'simple',
-      prettier: false,
-      projectName,
-      typescript: true,
-      yes: true,
-    });
+      await expressAdapter.create({
+        directory: projectName,
+        dotenv: true,
+        eslint: true,
+        packageManager: 'npm',
+        pattern: 'simple',
+        prettier: false,
+        projectName,
+        typescript: true,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      const projectPath = join(tempDir, projectName);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
 
-    const lintResult = runPackageScript(projectPath, 'lint');
-    expect(lintResult.status).toBe(0);
+      const lintResult = runPackageScript(projectPath, 'lint');
+      expect(lintResult.status).toBe(0);
 
-    const buildResult = runPackageScript(projectPath, 'build');
-    expect(buildResult.status).toBe(0);
-  }, 300000);
+      const buildResult = runPackageScript(projectPath, 'build');
+      expect(buildResult.status).toBe(0);
+    },
+    300000
+  );
 
-  itFullIf('installs, lints, and builds a TypeScript express scaffold', async () => {
-    const projectName = 'smoke-express-ts';
+  itFullIf(
+    'installs, lints, and builds a TypeScript express scaffold',
+    async () => {
+      const projectName = 'smoke-express-ts';
 
-    await expressAdapter.create({
-      directory: projectName,
-      dotenv: true,
-      eslint: true,
-      packageManager: 'npm',
-      pattern: 'simple',
-      prettier: false,
-      projectName,
-      typescript: true,
-      yes: true,
-    });
+      await expressAdapter.create({
+        directory: projectName,
+        dotenv: true,
+        eslint: true,
+        packageManager: 'npm',
+        pattern: 'simple',
+        prettier: false,
+        projectName,
+        typescript: true,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      const projectPath = join(tempDir, projectName);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
 
-    const lintResult = runPackageScript(projectPath, 'lint');
-    expect(lintResult.status).toBe(0);
+      const lintResult = runPackageScript(projectPath, 'lint');
+      expect(lintResult.status).toBe(0);
 
-    const buildResult = runPackageScript(projectPath, 'build');
-    expect(buildResult.status).toBe(0);
-  }, 300000);
+      const buildResult = runPackageScript(projectPath, 'build');
+      expect(buildResult.status).toBe(0);
+    },
+    300000
+  );
 
-  itFullIf('installs, lints, and builds a JavaScript express scaffold', async () => {
-    const projectName = 'smoke-express-js';
+  itFullIf(
+    'installs, lints, and builds a JavaScript express scaffold',
+    async () => {
+      const projectName = 'smoke-express-js';
 
-    await expressAdapter.create({
-      cors: true,
-      directory: projectName,
-      dotenv: true,
-      eslint: true,
-      packageManager: 'npm',
-      pattern: 'simple',
-      prettier: false,
-      projectName,
-      typescript: false,
-      yes: true,
-    });
+      await expressAdapter.create({
+        cors: true,
+        directory: projectName,
+        dotenv: true,
+        eslint: true,
+        packageManager: 'npm',
+        pattern: 'simple',
+        prettier: false,
+        projectName,
+        typescript: false,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      const projectPath = join(tempDir, projectName);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
 
-    const lintResult = runPackageScript(projectPath, 'lint');
-    expect(lintResult.status).toBe(0);
+      const lintResult = runPackageScript(projectPath, 'lint');
+      expect(lintResult.status).toBe(0);
 
-    const buildResult = runPackageScript(projectPath, 'build');
-    expect(buildResult.status).toBe(0);
-  }, 300000);
+      const buildResult = runPackageScript(projectPath, 'build');
+      expect(buildResult.status).toBe(0);
+    },
+    300000
+  );
 
   itFullIf.each([
     {

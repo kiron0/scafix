@@ -205,9 +205,9 @@ describe.sequential('astroAdapter', () => {
       projectName: 'demo-astro-non-tty',
     });
 
-    expect(mocks.promptAstroCustomizations).toHaveBeenCalledWith({
-      yes: true,
-    });
+    expect(mocks.promptAstroCustomizations).toHaveBeenCalledWith(
+      expect.objectContaining({ yes: true })
+    );
     expect(mocks.exec).toHaveBeenCalledWith(
       'npm',
       [
@@ -301,7 +301,9 @@ describe.sequential('astroAdapter', () => {
         template: 'starter',
         yes: true,
       })
-    ).rejects.toThrow('Invalid value for --template: starter. Expected one of: minimal, blog, docs');
+    ).rejects.toThrow(
+      'Invalid value for --template: starter. Expected one of: minimal, blog, docs'
+    );
 
     expect(mocks.exec).not.toHaveBeenCalled();
   });

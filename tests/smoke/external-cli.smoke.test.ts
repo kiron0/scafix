@@ -437,8 +437,10 @@ describeIf.sequential('external CLI smoke', () => {
       expect(packageJson.name).toBe(projectName);
       expect(packageJson.scripts?.build).toBeTruthy();
 
-      const tsconfigApp = JSON.parse(await readFile(join(projectPath, 'tsconfig.app.json'), 'utf8'));
-      expect(tsconfigApp.compilerOptions?.baseUrl).toBe('.');
+      const tsconfigApp = JSON.parse(
+        await readFile(join(projectPath, 'tsconfig.app.json'), 'utf8')
+      );
+      expect(tsconfigApp.compilerOptions?.baseUrl).toBeUndefined();
       expect(tsconfigApp.compilerOptions?.paths?.['@/*']).toEqual(['./src/*']);
 
       const [buildCommand, buildArgs] = getScriptCommand(packageManager, 'build');

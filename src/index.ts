@@ -6,12 +6,21 @@ import { initCommand } from './commands/init.js';
 import { rootCommand } from './commands/root.js';
 import { APP_CONFIG } from './config/index.js';
 import { isCliExitError } from './utils/cli-error.js';
+import { interruptActiveScaffold } from './utils/interrupt.js';
 import { logger } from './utils/logger.js';
 
-process.on('SIGINT', () => {
+function handleInterrupt(exitCode: number): void {
+  if (interruptActiveScaffold()) {
+    logger.warn('Stopping and removing the unfinished project...');
+    return;
+  }
+
   console.log('\n' + chalk.cyan(APP_CONFIG.thankYouMessage));
-  process.exit(130);
-});
+  process.exit(exitCode);
+}
+
+process.on('SIGINT', () => handleInterrupt(130));
+process.on('SIGTERM', () => handleInterrupt(143));
 
 const program = new Command();
 
@@ -121,10 +130,10 @@ applyStackOverrideOptions(applyProjectOptions(program, true));
 
 applyStackOverrideOptions(
   applyProjectOptions(
-  program
-    .command('create')
-    .description('Create a new project with a specific stack')
-    .argument('[stack]', `Stack ID (${AVAILABLE_STACK_IDS_LABEL})`),
+    program
+      .command('create')
+      .description('Create a new project with a specific stack')
+      .argument('[stack]', `Stack ID (${AVAILABLE_STACK_IDS_LABEL})`),
     true
   )
 ).action(async (stack, actionOptions, command) => {
@@ -143,9 +152,7 @@ applyStackOverrideOptions(
 });
 
 applyStackOverrideOptions(
-  applyProjectOptions(
-    program.command('init').description('Initialize a new project interactively')
-  )
+  applyProjectOptions(program.command('init').description('Initialize a new project interactively'))
 ).action(async (actionOptions, command) => {
   const options = resolveSubcommandOptions(actionOptions, command);
   if (options.debug) {

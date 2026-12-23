@@ -1,43 +1,35 @@
-import { spinner } from '@clack/prompts';
-import { access, readFile, writeFile } from 'fs/promises';
+import { readFile, writeFile } from 'fs/promises';
 import { join } from 'path';
+import type { ViteReactCustomizations } from '../prompts/customizations.js';
 import { promptViteReactCustomizations } from '../prompts/customizations.js';
 import {
-  cleanupFailedScaffold,
-  createMissingParentDirectories,
+  addPackages,
+  installProjectDependencies,
+  reconcileGeneratedPackageJsonName,
+  runScaffold,
+  setupPrettier,
 } from './shared/scaffold.js';
 import type { CreateOptions, StackAdapter } from '../types/stack.js';
 import { CliExitError } from '../utils/cli-error.js';
 import { exec } from '../utils/exec.js';
-import { stripGeneratedGitDirectory } from '../utils/git.js';
+import { patchJsonFile } from '../utils/json.js';
 import { logger } from '../utils/logger.js';
 import { detectYarnFlavor, getDlxCommand } from '../utils/package-manager.js';
 import type { PackageManager } from '../utils/package-manager.js';
-import {
-  getPreferredPackageJsonName,
-  validateDirectory,
-  validateProjectName,
-} from '../utils/validate.js';
+import { runStep } from '../utils/step.js';
+import { pathExists, validateDirectory, validateProjectName } from '../utils/validate.js';
 import {
   assertSupportedStackOverrides,
+  omitUndefined,
   resolveChoiceOverride,
   shouldAcceptPromptDefaults,
 } from './shared/prompting.js';
 
-async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await access(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function detectViteConfigPath(projectPath: string): Promise<string | null> {
   const ts = join(projectPath, 'vite.config.ts');
   const js = join(projectPath, 'vite.config.js');
-  if (await fileExists(ts)) return ts;
-  if (await fileExists(js)) return js;
+  if (pathExists(ts)) return ts;
+  if (pathExists(js)) return js;
   return null;
 }
 
@@ -119,58 +111,35 @@ function assertNoConflictingViteOverrides(options: CreateOptions): void {
   }
 
   if (shadcnOverride === false && shadcnVueOverride) {
-    throw new Error(
-      'Conflicting Vite overrides: --no-shadcn cannot be combined with --shadcn-vue'
-    );
+    throw new Error('Conflicting Vite overrides: --no-shadcn cannot be combined with --shadcn-vue');
   }
 }
 
-function applyViteCustomizationOverrides(
-  customizations: Awaited<ReturnType<typeof promptViteReactCustomizations>>,
-  options: CreateOptions
-): Awaited<ReturnType<typeof promptViteReactCustomizations>> {
+function resolveViteOverrides(options: CreateOptions): Partial<ViteReactCustomizations> {
   assertNoConflictingViteOverrides(options);
 
-  let framework = customizations.framework;
-  let typescript = customizations.typescript;
-  const templateOverride = resolveViteTemplateOverride(options.template);
+  const template = resolveViteTemplateOverride(options.template);
+  const shadcnVue = resolveBooleanOverride(options.shadcnVue);
 
-  if (templateOverride !== undefined) {
-    ({ framework, typescript } = getViteTemplateShape(templateOverride));
-  }
-
-  framework = resolveViteFrameworkOverride(options.framework) ?? framework;
-  typescript = resolveBooleanOverride(options.typescript) ?? typescript;
-
-  let shadcn = resolveBooleanOverride(options.shadcn) ?? customizations.shadcn;
-  if (resolveBooleanOverride(options.shadcnVue)) {
-    framework = 'vue';
-    shadcn = true;
-  }
-
-  return {
-    ...customizations,
-    framework,
-    typescript,
-    shadcn,
-    ...(resolveBooleanOverride(options.tailwind) === undefined
-      ? {}
-      : { tailwind: resolveBooleanOverride(options.tailwind) }),
-    ...(resolveViteTailwindVersionOverride(options.tailwindVersion) === undefined
-      ? {}
-      : { tailwindVersion: resolveViteTailwindVersionOverride(options.tailwindVersion) }),
-    ...(resolveBooleanOverride(options.prettier) === undefined
-      ? {}
-      : { prettier: resolveBooleanOverride(options.prettier) }),
-  };
+  return omitUndefined({
+    ...(template === undefined ? {} : getViteTemplateShape(template)),
+    ...omitUndefined({
+      framework: shadcnVue ? ('vue' as const) : resolveViteFrameworkOverride(options.framework),
+      typescript: resolveBooleanOverride(options.typescript),
+    }),
+    tailwind: resolveBooleanOverride(options.tailwind),
+    tailwindVersion: resolveViteTailwindVersionOverride(options.tailwindVersion),
+    shadcn: shadcnVue || resolveBooleanOverride(options.shadcn),
+    prettier: resolveBooleanOverride(options.prettier),
+  });
 }
 
 async function detectViteStylesheetPath(projectPath: string): Promise<string | null> {
   const indexCssPath = join(projectPath, 'src', 'index.css');
   const styleCssPath = join(projectPath, 'src', 'style.css');
 
-  if (await fileExists(indexCssPath)) return indexCssPath;
-  if (await fileExists(styleCssPath)) return styleCssPath;
+  if (pathExists(indexCssPath)) return indexCssPath;
+  if (pathExists(styleCssPath)) return styleCssPath;
   return null;
 }
 
@@ -233,10 +202,14 @@ async function patchViteConfigAlias(configPath: string): Promise<void> {
     if (content.includes('plugins:')) {
       content = content.replace(
         /plugins:\s*\[[\s\S]*?\](,?)/,
-        (match, trailingComma: string) => `${match.slice(0, trailingComma ? -1 : undefined)},\n  ${resolveBlock}`
+        (match, trailingComma: string) =>
+          `${match.slice(0, trailingComma ? -1 : undefined)},\n  ${resolveBlock}`
       );
     } else if (content.includes('export default defineConfig({')) {
-      content = content.replace('export default defineConfig({', `export default defineConfig({\n  ${resolveBlock}`);
+      content = content.replace(
+        'export default defineConfig({',
+        `export default defineConfig({\n  ${resolveBlock}`
+      );
     } else if (content.includes('export default {')) {
       content = content.replace('export default {', `export default {\n  ${resolveBlock}`);
     }
@@ -245,136 +218,20 @@ async function patchViteConfigAlias(configPath: string): Promise<void> {
   await writeFile(configPath, content);
 }
 
-async function patchJsonFile(
-  filePath: string,
-  options: {
-    createIfMissing?: boolean;
-  },
-  updater: (json: Record<string, unknown>) => Record<string, unknown>
-): Promise<void> {
-  if (!(await fileExists(filePath))) {
-    if (!options.createIfMissing) {
-      return;
-    }
+function withSourceAlias(json: Record<string, unknown>): Record<string, unknown> {
+  const compilerOptions = (json.compilerOptions as Record<string, unknown> | undefined) ?? {};
+  const paths = (compilerOptions.paths as Record<string, unknown> | undefined) ?? {};
 
-    const created = updater({});
-    await writeFile(filePath, `${JSON.stringify(created, null, 2)}\n`);
-    return;
-  }
-
-  const content = await readFile(filePath, 'utf8');
-  const parsed = parseJsonLike(content);
-  const updated = updater(parsed);
-  await writeFile(filePath, `${JSON.stringify(updated, null, 2)}\n`);
+  return {
+    ...json,
+    compilerOptions: {
+      ...compilerOptions,
+      paths: { ...paths, '@/*': ['./src/*'] },
+    },
+  };
 }
 
-function stripJsonComments(content: string): string {
-  let result = '';
-  let inString = false;
-  let escaped = false;
-
-  for (let i = 0; i < content.length; i += 1) {
-    const char = content[i];
-    const next = content[i + 1];
-
-    if (inString) {
-      result += char;
-
-      if (escaped) {
-        escaped = false;
-      } else if (char === '\\') {
-        escaped = true;
-      } else if (char === '"') {
-        inString = false;
-      }
-
-      continue;
-    }
-
-    if (char === '"') {
-      inString = true;
-      result += char;
-      continue;
-    }
-
-    if (char === '/' && next === '/') {
-      while (i < content.length && content[i] !== '\n') {
-        i += 1;
-      }
-
-      if (i < content.length) {
-        result += '\n';
-      }
-
-      continue;
-    }
-
-    if (char === '/' && next === '*') {
-      i += 2;
-      while (i < content.length && !(content[i] === '*' && content[i + 1] === '/')) {
-        i += 1;
-      }
-      i += 1;
-      continue;
-    }
-
-    result += char;
-  }
-
-  return result;
-}
-
-function stripTrailingCommas(content: string): string {
-  let result = '';
-  let inString = false;
-  let escaped = false;
-
-  for (let i = 0; i < content.length; i += 1) {
-    const char = content[i];
-
-    if (inString) {
-      result += char;
-
-      if (escaped) {
-        escaped = false;
-      } else if (char === '\\') {
-        escaped = true;
-      } else if (char === '"') {
-        inString = false;
-      }
-
-      continue;
-    }
-
-    if (char === '"') {
-      inString = true;
-      result += char;
-      continue;
-    }
-
-    if (char === ',') {
-      let lookahead = i + 1;
-      while (lookahead < content.length && /\s/.test(content[lookahead] ?? '')) {
-        lookahead += 1;
-      }
-
-      const next = content[lookahead];
-      if (next === '}' || next === ']') {
-        continue;
-      }
-    }
-
-    result += char;
-  }
-
-  return result;
-}
-
-function parseJsonLike(content: string): Record<string, unknown> {
-  return JSON.parse(stripTrailingCommas(stripJsonComments(content))) as Record<string, unknown>;
-}
-
-async function ensureShadcnVueProjectConfig(
+async function configureSourceAlias(
   projectPath: string,
   packageManager: PackageManager,
   typescript: boolean
@@ -384,75 +241,33 @@ async function ensureShadcnVueProjectConfig(
     await patchViteConfigAlias(configPath);
   }
 
-  if (typescript) {
-    await patchJsonFile(join(projectPath, 'tsconfig.json'), {}, (json) => ({
-      ...json,
-      compilerOptions: {
-        ...((json.compilerOptions as Record<string, unknown> | undefined) ?? {}),
-        baseUrl: '.',
-        paths: {
-          ...((((json.compilerOptions as Record<string, unknown> | undefined)?.paths as
-            | Record<string, unknown>
-            | undefined) ?? {})),
-          '@/*': ['./src/*'],
-        },
-      },
-    }));
-
-    await patchJsonFile(join(projectPath, 'tsconfig.app.json'), {}, (json) => ({
-      ...json,
-      compilerOptions: {
-        ...((json.compilerOptions as Record<string, unknown> | undefined) ?? {}),
-        baseUrl: '.',
-        paths: {
-          ...((((json.compilerOptions as Record<string, unknown> | undefined)?.paths as
-            | Record<string, unknown>
-            | undefined) ?? {})),
-          '@/*': ['./src/*'],
-        },
-      },
-    }));
-
-    const devFlag = packageManager === 'npm' ? ['--save-dev'] : ['-D'];
-    await exec(
-      packageManager === 'npm' ? 'npm' : packageManager,
-      [packageManager === 'npm' ? 'install' : 'add', ...devFlag, '@types/node'],
-      { cwd: projectPath, stdio: 'pipe' }
+  if (!typescript) {
+    await patchJsonFile(
+      join(projectPath, 'jsconfig.json'),
+      { createIfMissing: true },
+      withSourceAlias
     );
-  } else {
-    await patchJsonFile(join(projectPath, 'jsconfig.json'), { createIfMissing: true }, (json) => ({
-      ...json,
-      compilerOptions: {
-        ...((json.compilerOptions as Record<string, unknown> | undefined) ?? {}),
-        baseUrl: '.',
-        paths: {
-          ...((((json.compilerOptions as Record<string, unknown> | undefined)?.paths as
-            | Record<string, unknown>
-            | undefined) ?? {})),
-          '@/*': ['./src/*'],
-        },
-      },
-    }));
+    return;
   }
+
+  await patchJsonFile(join(projectPath, 'tsconfig.json'), {}, withSourceAlias);
+  await patchJsonFile(join(projectPath, 'tsconfig.app.json'), {}, withSourceAlias);
+  await addPackages(projectPath, packageManager, ['@types/node'], { dev: true, stdio: 'pipe' });
 }
 
-async function setupShadcnVue(
-  projectPath: string,
-  packageManager: PackageManager,
-  typescript: boolean
-): Promise<void> {
-  const shadcnVueSpinner = spinner();
-  shadcnVueSpinner.start('Initialising shadcn-vue...');
-  shadcnVueSpinner.stop();
-
-  await ensureShadcnVueProjectConfig(projectPath, packageManager, typescript);
+async function setupShadcnVue(projectPath: string, packageManager: PackageManager): Promise<void> {
+  logger.info('Initialising shadcn-vue...');
 
   const yarnFlavor = packageManager === 'yarn' ? detectYarnFlavor(projectPath) : undefined;
-  const dlx = getDlxCommand(packageManager, 'shadcn-vue@latest', ['init', '--yes', '--cwd', projectPath], {
-    directory: projectPath,
-    yarnFlavor,
-  });
-  dlx.args.splice(dlx.args.indexOf('init') + 1, 0, '--defaults', '--base-color', 'neutral');
+  const dlx = getDlxCommand(
+    packageManager,
+    'shadcn-vue@latest',
+    ['init', '--defaults', '--base-color', 'neutral', '--yes', '--cwd', projectPath],
+    {
+      directory: projectPath,
+      yarnFlavor,
+    }
+  );
 
   await exec(dlx.cmd, dlx.args, {
     cwd: projectPath,
@@ -460,46 +275,19 @@ async function setupShadcnVue(
   });
 }
 
-async function reconcileGeneratedPackageJsonName(
-  projectPath: string,
-  projectName: string,
-  directory: string
-): Promise<void> {
-  const packageJsonPath = join(projectPath, 'package.json');
-  const packageJson = JSON.parse(await readFile(packageJsonPath, 'utf8')) as {
-    name?: unknown;
-    [key: string]: unknown;
-  };
-  const preferredName = getPreferredPackageJsonName(projectName, directory);
-
-  if (packageJson.name !== preferredName) {
-    packageJson.name = preferredName;
-    await writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
-  }
-
-  await stripGeneratedGitDirectory(projectPath);
-}
-
-async function setupTailwindV4(projectPath: string, packageManager: string): Promise<void> {
-  const s = spinner();
-  s.start('Installing Tailwind CSS v4...');
-  try {
-    const devFlag = packageManager === 'npm' ? ['--save-dev'] : ['-D'];
-    await exec(
-      packageManager === 'npm' ? 'npm' : packageManager,
-      [
-        packageManager === 'npm' ? 'install' : 'add',
-        ...devFlag,
-        'tailwindcss',
-        '@tailwindcss/vite',
-      ],
-      { cwd: projectPath, stdio: 'pipe' }
-    );
-    s.stop('Tailwind CSS v4 installed');
-  } catch (err) {
-    s.stop('Failed to install Tailwind CSS v4');
-    throw err;
-  }
+async function setupTailwindV4(projectPath: string, packageManager: PackageManager): Promise<void> {
+  await runStep(
+    {
+      start: 'Installing Tailwind CSS v4...',
+      done: 'Tailwind CSS v4 installed',
+      failed: 'Failed to install Tailwind CSS v4',
+    },
+    () =>
+      addPackages(projectPath, packageManager, ['tailwindcss', '@tailwindcss/vite'], {
+        dev: true,
+        stdio: 'pipe',
+      })
+  );
 
   const configPath = await detectViteConfigPath(projectPath);
   if (configPath) {
@@ -508,7 +296,7 @@ async function setupTailwindV4(projectPath: string, packageManager: string): Pro
   }
 
   const cssPath = await detectViteStylesheetPath(projectPath);
-  if (cssPath && (await fileExists(cssPath))) {
+  if (cssPath && pathExists(cssPath)) {
     let css = await readFile(cssPath, 'utf-8');
     if (!css.includes('@import "tailwindcss"')) {
       css = `@import "tailwindcss";\n\n${css}`;
@@ -517,27 +305,19 @@ async function setupTailwindV4(projectPath: string, packageManager: string): Pro
   }
 }
 
-async function setupTailwindV3(projectPath: string, packageManager: string): Promise<void> {
-  const s = spinner();
-  s.start('Installing Tailwind CSS v3...');
-  try {
-    const devFlag = packageManager === 'npm' ? ['--save-dev'] : ['-D'];
-    await exec(
-      packageManager === 'npm' ? 'npm' : packageManager,
-      [
-        packageManager === 'npm' ? 'install' : 'add',
-        ...devFlag,
-        'tailwindcss@^3',
-        'postcss',
-        'autoprefixer',
-      ],
-      { cwd: projectPath, stdio: 'pipe' }
-    );
-    s.stop('Tailwind CSS v3 installed');
-  } catch (err) {
-    s.stop('Failed to install Tailwind CSS v3');
-    throw err;
-  }
+async function setupTailwindV3(projectPath: string, packageManager: PackageManager): Promise<void> {
+  await runStep(
+    {
+      start: 'Installing Tailwind CSS v3...',
+      done: 'Tailwind CSS v3 installed',
+      failed: 'Failed to install Tailwind CSS v3',
+    },
+    () =>
+      addPackages(projectPath, packageManager, ['tailwindcss@^3', 'postcss', 'autoprefixer'], {
+        dev: true,
+        stdio: 'pipe',
+      })
+  );
 
   await exec(getLocalBinaryPath(projectPath, 'tailwindcss'), ['init', '-p'], {
     cwd: projectPath,
@@ -561,62 +341,12 @@ export default {
   );
 
   const cssPath = await detectViteStylesheetPath(projectPath);
-  if (cssPath && (await fileExists(cssPath))) {
+  if (cssPath && pathExists(cssPath)) {
     let css = await readFile(cssPath, 'utf-8');
     if (!css.includes('@tailwind base')) {
       css = `@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n${css}`;
       await writeFile(cssPath, css);
     }
-  }
-}
-
-async function setupPrettier(projectPath: string, packageManager: string): Promise<void> {
-  const s = spinner();
-  s.start('Setting up Prettier...');
-  try {
-    const installCommand = packageManager === 'npm' ? 'npm' : packageManager;
-    const installArgs =
-      packageManager === 'npm' ? ['install', '--save-dev', 'prettier'] : ['add', '-D', 'prettier'];
-
-    await exec(installCommand, installArgs, {
-      cwd: projectPath,
-      stdio: 'pipe',
-    });
-
-    await writeFile(
-      join(projectPath, '.prettierrc'),
-      `{
-  "semi": true,
-  "singleQuote": false,
-  "tabWidth": 2,
-  "trailingComma": "es5"
-}
-`
-    );
-    await writeFile(join(projectPath, '.prettierignore'), 'dist\nnode_modules\n');
-
-    s.stop('Prettier configured');
-  } catch (error) {
-    s.stop('Failed to setup Prettier');
-    throw error;
-  }
-}
-
-async function installProjectDependencies(
-  projectPath: string,
-  packageManager: string
-): Promise<void> {
-  const s = spinner();
-  s.start('Installing dependencies...');
-  try {
-    await exec(packageManager === 'npm' ? 'npm' : packageManager, ['install'], {
-      cwd: projectPath,
-      stdio: 'inherit',
-    });
-    s.stop('Dependencies installed');
-  } catch (error) {
-    s.stop('Failed to install dependencies');
-    throw error;
   }
 }
 
@@ -645,10 +375,31 @@ export const viteReactAdapter: StackAdapter = {
 
     assertSupportedStackOverrides('vite', options);
 
-    const promptedCustomizations = await promptViteReactCustomizations({
-      yes: shouldAcceptPromptDefaults(options),
-    });
-    const customizations = applyViteCustomizationOverrides(promptedCustomizations, options);
+    const overrides = resolveViteOverrides(options);
+    const customizations: ViteReactCustomizations = {
+      ...(await promptViteReactCustomizations({
+        yes: shouldAcceptPromptDefaults(options),
+        answers: overrides,
+      })),
+      ...overrides,
+    };
+    if (
+      customizations.tailwind &&
+      customizations.shadcn &&
+      customizations.tailwindVersion === 'v3'
+    ) {
+      throw new Error(
+        'shadcn needs Tailwind CSS v4. Use --tailwind-version v4, or leave shadcn out to stay on v3.'
+      );
+    }
+    if (!customizations.tailwind && customizations.shadcn) {
+      logger.warn(
+        'shadcn needs Tailwind CSS, so it will be skipped. Add --tailwind to include it.'
+      );
+    }
+    if (!customizations.tailwind && customizations.tailwindVersion) {
+      logger.warn('--tailwind-version has no effect without --tailwind.');
+    }
 
     logger.info(`Launching Vite's official CLI for: ${projectName}`);
     logger.info('');
@@ -660,7 +411,15 @@ export const viteReactAdapter: StackAdapter = {
     const pmCommands: Record<string, { cmd: string; args: string[] }> = {
       npm: {
         cmd: 'npm',
-        args: ['create', 'vite@latest', directory, '--', '--template', template, '--no-interactive'],
+        args: [
+          'create',
+          'vite@latest',
+          directory,
+          '--',
+          '--template',
+          template,
+          '--no-interactive',
+        ],
       },
       pnpm: {
         cmd: 'pnpm',
@@ -678,10 +437,8 @@ export const viteReactAdapter: StackAdapter = {
 
     const projectPath = join(process.cwd(), directory);
     const { cmd, args } = pmCommands[packageManager] ?? pmCommands.npm;
-    let createdParentDirectories: string[] = [];
 
-    try {
-      createdParentDirectories = await createMissingParentDirectories(projectPath);
+    await runScaffold(projectPath, async () => {
       await exec(cmd, args, { cwd: process.cwd(), stdio: 'inherit' });
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
       await installProjectDependencies(projectPath, packageManager);
@@ -697,16 +454,15 @@ export const viteReactAdapter: StackAdapter = {
       }
 
       if (customizations.prettier) {
-        await setupPrettier(projectPath, packageManager);
+        await setupPrettier(projectPath, packageManager, ['dist', 'node_modules']);
       }
 
       if (tailwindAdded && customizations.shadcn) {
+        await configureSourceAlias(projectPath, packageManager, customizations.typescript);
         if (customizations.framework === 'vue') {
-          await setupShadcnVue(projectPath, packageManager, customizations.typescript);
+          await setupShadcnVue(projectPath, packageManager);
         } else {
-          const shadcnSpinner = spinner();
-          shadcnSpinner.start('Initialising shadcn/ui...');
-          shadcnSpinner.stop();
+          logger.info('Initialising shadcn/ui...');
           const yarnFlavor = packageManager === 'yarn' ? detectYarnFlavor(projectPath) : undefined;
           const dlx = getDlxCommand(
             packageManager,
@@ -728,9 +484,6 @@ export const viteReactAdapter: StackAdapter = {
       logger.info('Next steps:');
       logger.info(`  cd ${directory}`);
       logger.info(`  ${packageManager === 'npm' ? 'npm run dev' : `${packageManager} run dev`}`);
-    } catch (error) {
-      await cleanupFailedScaffold(projectPath, createdParentDirectories);
-      throw error;
-    }
+    });
   },
 };

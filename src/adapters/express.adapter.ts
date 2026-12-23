@@ -1,22 +1,20 @@
-import { spinner } from '@clack/prompts';
 import { mkdir, writeFile } from 'fs/promises';
 import { join } from 'path';
 import type { ExpressCustomizations } from '../prompts/customizations.js';
 import { promptExpressCustomizations } from '../prompts/customizations.js';
-import {
-  cleanupFailedScaffold,
-  createMissingParentDirectories,
-} from './shared/scaffold.js';
+import { addPackages, runScaffold, writePrettierConfig } from './shared/scaffold.js';
 import {
   assertSupportedStackOverrides,
+  omitUndefined,
   resolveChoiceOverride,
   shouldAcceptPromptDefaults,
 } from './shared/prompting.js';
 import type { CreateOptions, StackAdapter } from '../types/stack.js';
-import { exec } from '../utils/exec.js';
-import { getEslintPackages } from '../utils/eslint.js';
+import { CliExitError, isCliExitError } from '../utils/cli-error.js';
+import { TYPESCRIPT_PACKAGE, getEslintPackages } from '../utils/eslint.js';
 import { logger } from '../utils/logger.js';
 import { detectPackageManager, getDevCommand } from '../utils/package-manager.js';
+import { runStep } from '../utils/step.js';
 import { validateDirectory, validateNpmPackageName } from '../utils/validate.js';
 
 function resolveBooleanOverride(value: unknown): boolean | undefined {
@@ -27,63 +25,58 @@ function resolvePatternOverride(value: unknown): ExpressCustomizations['pattern'
   return resolveChoiceOverride(value, 'pattern', ['mvc', 'rest', 'layered', 'simple']);
 }
 
-function applyCustomizationOverrides(
-  customizations: ExpressCustomizations,
-  options: CreateOptions
-): ExpressCustomizations {
-  return {
-    ...customizations,
-    ...(resolveBooleanOverride(options.typescript) === undefined
-      ? {}
-      : { typescript: resolveBooleanOverride(options.typescript) }),
-    ...(resolvePatternOverride(options.pattern) === undefined
-      ? {}
-      : { pattern: resolvePatternOverride(options.pattern) }),
-    ...(resolveBooleanOverride(options.eslint) === undefined
-      ? {}
-      : { eslint: resolveBooleanOverride(options.eslint) }),
-    ...(resolveBooleanOverride(options.prettier) === undefined
-      ? {}
-      : { prettier: resolveBooleanOverride(options.prettier) }),
-    ...(resolveBooleanOverride(options.cors) === undefined
-      ? {}
-      : { cors: resolveBooleanOverride(options.cors) }),
-    ...(resolveBooleanOverride(options.helmet) === undefined
-      ? {}
-      : { helmet: resolveBooleanOverride(options.helmet) }),
-    ...(resolveBooleanOverride(options.dotenv) === undefined
-      ? {}
-      : { dotenv: resolveBooleanOverride(options.dotenv) }),
-  };
+function resolveOverrides(options: CreateOptions): Partial<ExpressCustomizations> {
+  return omitUndefined({
+    typescript: resolveBooleanOverride(options.typescript),
+    pattern: resolvePatternOverride(options.pattern),
+    eslint: resolveBooleanOverride(options.eslint),
+    prettier: resolveBooleanOverride(options.prettier),
+    cors: resolveBooleanOverride(options.cors),
+    helmet: resolveBooleanOverride(options.helmet),
+    dotenv: resolveBooleanOverride(options.dotenv),
+  });
 }
 
 function toJavaScriptTemplate(content: string): string {
   return content
     .replace(/^import\s+\{\s*Request\s*,\s*Response\s*\}\s+from\s+'express'\n/m, '')
-    .replace(
-      /\b(const|let|var)\s+([A-Za-z_$][\w$]*)\s*:\s*([^=\n]+?)\s*=/g,
-      '$1 $2 ='
-    )
-    .replace(/:\s*Request/g, '')
+    .replace(/\b(const|let|var)\s+([A-Za-z_$][\w$]*)\s*:\s*([^=\n]+?)\s*=/g, '$1 $2 =')
+    .replace(/:\s*Request(?:<[^>]*>)?/g, '')
     .replace(/:\s*Response/g, '')
     .replace(/:\s*string/g, '')
     .replace(/:\s*any/g, '');
 }
 
-function getDependencyInstallArgs(
-  packageManager: string,
-  packages: string[],
-  dev = false
-): string[] {
-  if (packageManager === 'bun') {
-    return dev ? ['add', '-d', ...packages] : ['add', ...packages];
-  }
+function createEntryContent(
+  customizations: ExpressCustomizations,
+  router: { name: string; source: string; path: string }
+): string {
+  const imports = [
+    `import express from 'express'`,
+    ...(customizations.dotenv ? [`import 'dotenv/config'`] : []),
+    ...(customizations.cors ? [`import cors from 'cors'`] : []),
+    ...(customizations.helmet ? [`import helmet from 'helmet'`] : []),
+    `import ${router.name} from '${router.source}'`,
+  ];
+  const middleware = [
+    ...(customizations.helmet ? ['app.use(helmet())'] : []),
+    ...(customizations.cors ? ['app.use(cors())'] : []),
+    'app.use(express.json())',
+  ];
 
-  if (packageManager === 'pnpm' || packageManager === 'yarn') {
-    return dev ? ['add', '-D', ...packages] : ['add', ...packages];
-  }
+  return `${imports.join('\n')}
 
-  return dev ? ['install', '--save-dev', ...packages] : ['install', '--save', ...packages];
+const app = express()
+const port = process.env.PORT || 3000
+
+${middleware.join('\n')}
+
+app.use('${router.path}', ${router.name})
+
+app.listen(port, () => {
+  console.log(\`Server running at http://localhost:\${port}\`)
+})
+`;
 }
 
 async function generatePatternStructure(
@@ -123,26 +116,11 @@ async function generateMVCStructure(
   await mkdir(join(srcPath, 'middleware'), { recursive: true });
 
   // Generate index.ts/js
-  let indexContent = `import express from 'express'`;
-  if (customizations.dotenv) indexContent += `\nimport 'dotenv/config'`;
-  if (customizations.cors) indexContent += `\nimport cors from 'cors'`;
-  if (customizations.helmet) indexContent += `\nimport helmet from 'helmet'`;
-  indexContent += `\nimport routes from './routes/index.js'`;
-
-  indexContent += `\n\nconst app = express()
-const port = process.env.PORT || 3000
-
-app.use(express.json())`;
-
-  if (customizations.cors) indexContent += `\napp.use(cors())`;
-  if (customizations.helmet) indexContent += `\napp.use(helmet())`;
-
-  indexContent += `\n\napp.use('/api', routes)
-
-app.listen(port, () => {
-  console.log(\`Server running at http://localhost:\${port}\`)
-})
-`;
+  const indexContent = createEntryContent(customizations, {
+    name: 'routes',
+    source: './routes/index.js',
+    path: '/api',
+  });
 
   await writeFile(join(srcPath, `index.${ext}`), indexContent);
 
@@ -187,7 +165,7 @@ export const getAll = async (req: Request, res: Response) => {
   }
 }
 
-export const getById = async (req: Request, res: Response) => {
+export const getById = async (req: Request<{ id: string }>, res: Response) => {
   try {
     const { id } = req.params
     const data = await exampleModel.findById(id)
@@ -209,7 +187,7 @@ export const create = async (req: Request, res: Response) => {
   }
 }
 
-export const update = async (req: Request, res: Response) => {
+export const update = async (req: Request<{ id: string }>, res: Response) => {
   try {
     const { id } = req.params
     const data = await exampleModel.update(id, req.body)
@@ -222,7 +200,7 @@ export const update = async (req: Request, res: Response) => {
   }
 }
 
-export const remove = async (req: Request, res: Response) => {
+export const remove = async (req: Request<{ id: string }>, res: Response) => {
   try {
     const { id } = req.params
     const deleted = await exampleModel.remove(id)
@@ -254,7 +232,7 @@ export const findById = async (id: string) => {
 
 export const create = async (data: any) => {
   const id = String(nextId++)
-  const record = { id, ...data }
+  const record = { ...data, id }
   store.set(id, record)
   return record
 }
@@ -286,26 +264,11 @@ async function generateRESTStructure(
   await mkdir(join(srcPath, 'services'), { recursive: true });
   await mkdir(join(srcPath, 'middleware'), { recursive: true });
 
-  let indexContent = `import express from 'express'`;
-  if (customizations.dotenv) indexContent += `\nimport 'dotenv/config'`;
-  if (customizations.cors) indexContent += `\nimport cors from 'cors'`;
-  if (customizations.helmet) indexContent += `\nimport helmet from 'helmet'`;
-  indexContent += `\nimport apiRoutes from './routes/api.js'`;
-
-  indexContent += `\n\nconst app = express()
-const port = process.env.PORT || 3000
-
-app.use(express.json())`;
-
-  if (customizations.cors) indexContent += `\napp.use(cors())`;
-  if (customizations.helmet) indexContent += `\napp.use(helmet())`;
-
-  indexContent += `\n\napp.use('/api/v1', apiRoutes)
-
-app.listen(port, () => {
-  console.log(\`Server running at http://localhost:\${port}\`)
-})
-`;
+  const indexContent = createEntryContent(customizations, {
+    name: 'apiRoutes',
+    source: './routes/api.js',
+    path: '/api/v1',
+  });
 
   await writeFile(join(srcPath, `index.${ext}`), indexContent);
 
@@ -350,7 +313,7 @@ export const getUsers = async (req: Request, res: Response) => {
   }
 }
 
-export const getUser = async (req: Request, res: Response) => {
+export const getUser = async (req: Request<{ id: string }>, res: Response) => {
   try {
     const user = await userService.getUserById(req.params.id)
     if (!user) {
@@ -371,7 +334,7 @@ export const createUser = async (req: Request, res: Response) => {
   }
 }
 
-export const updateUser = async (req: Request, res: Response) => {
+export const updateUser = async (req: Request<{ id: string }>, res: Response) => {
   try {
     const user = await userService.updateUser(req.params.id, req.body)
     if (!user) {
@@ -383,7 +346,7 @@ export const updateUser = async (req: Request, res: Response) => {
   }
 }
 
-export const deleteUser = async (req: Request, res: Response) => {
+export const deleteUser = async (req: Request<{ id: string }>, res: Response) => {
   try {
     const deleted = await userService.deleteUser(req.params.id)
     if (!deleted) {
@@ -414,7 +377,7 @@ export const getUserById = async (id: string) => {
 
 export const createUser = async (userData: any) => {
   const id = String(nextId++)
-  const user = { id, ...userData }
+  const user = { ...userData, id }
   users.set(id, user)
   return user
 }
@@ -445,26 +408,11 @@ async function generateLayeredStructure(
   await mkdir(join(srcPath, 'business'), { recursive: true });
   await mkdir(join(srcPath, 'data'), { recursive: true });
 
-  let indexContent = `import express from 'express'`;
-  if (customizations.dotenv) indexContent += `\nimport 'dotenv/config'`;
-  if (customizations.cors) indexContent += `\nimport cors from 'cors'`;
-  if (customizations.helmet) indexContent += `\nimport helmet from 'helmet'`;
-  indexContent += `\nimport routes from './presentation/routes.js'`;
-
-  indexContent += `\n\nconst app = express()
-const port = process.env.PORT || 3000
-
-app.use(express.json())`;
-
-  if (customizations.cors) indexContent += `\napp.use(cors())`;
-  if (customizations.helmet) indexContent += `\napp.use(helmet())`;
-
-  indexContent += `\n\napp.use('/api', routes)
-
-app.listen(port, () => {
-  console.log(\`Server running at http://localhost:\${port}\`)
-})
-`;
+  const indexContent = createEntryContent(customizations, {
+    name: 'routes',
+    source: './presentation/routes.js',
+    path: '/api',
+  });
 
   await writeFile(join(srcPath, `index.${ext}`), indexContent);
 
@@ -497,7 +445,7 @@ export const getProducts = async (req: Request, res: Response) => {
   }
 }
 
-export const getProduct = async (req: Request, res: Response) => {
+export const getProduct = async (req: Request<{ id: string }>, res: Response) => {
   try {
     const product = await productService.getProductById(req.params.id)
     if (!product) {
@@ -518,7 +466,7 @@ export const createProduct = async (req: Request, res: Response) => {
   }
 }
 
-export const updateProduct = async (req: Request, res: Response) => {
+export const updateProduct = async (req: Request<{ id: string }>, res: Response) => {
   try {
     const product = await productService.updateProduct(req.params.id, req.body)
     if (!product) {
@@ -530,7 +478,7 @@ export const updateProduct = async (req: Request, res: Response) => {
   }
 }
 
-export const deleteProduct = async (req: Request, res: Response) => {
+export const deleteProduct = async (req: Request<{ id: string }>, res: Response) => {
   try {
     const deleted = await productService.deleteProduct(req.params.id)
     if (!deleted) {
@@ -597,7 +545,7 @@ export const findById = async (id: string) => {
 
 export const create = async (data: any) => {
   const id = String(nextId++)
-  const record = { id, ...data }
+  const record = { ...data, id }
   store.set(id, record)
   return record
 }
@@ -627,26 +575,11 @@ async function generateSimpleStructure(
   await mkdir(join(srcPath, 'routes'), { recursive: true });
   await mkdir(join(srcPath, 'middleware'), { recursive: true });
 
-  let indexContent = `import express from 'express'`;
-  if (customizations.dotenv) indexContent += `\nimport 'dotenv/config'`;
-  if (customizations.cors) indexContent += `\nimport cors from 'cors'`;
-  if (customizations.helmet) indexContent += `\nimport helmet from 'helmet'`;
-  indexContent += `\nimport routes from './routes/index.js'`;
-
-  indexContent += `\n\nconst app = express()
-const port = process.env.PORT || 3000
-
-app.use(express.json())`;
-
-  if (customizations.cors) indexContent += `\napp.use(cors())`;
-  if (customizations.helmet) indexContent += `\napp.use(helmet())`;
-
-  indexContent += `\n\napp.use('/', routes)
-
-app.listen(port, () => {
-  console.log(\`Server running at http://localhost:\${port}\`)
-})
-`;
+  const indexContent = createEntryContent(customizations, {
+    name: 'routes',
+    source: './routes/index.js',
+    path: '/',
+  });
 
   await writeFile(join(srcPath, `index.${ext}`), indexContent);
 
@@ -697,158 +630,102 @@ export const expressAdapter: StackAdapter = {
     logger.info(`Creating Express project: ${projectName}`);
 
     // Prompt for customizations
-    const customizations = applyCustomizationOverrides(
-      await promptExpressCustomizations({
+    const overrides = resolveOverrides(options);
+    const customizations = {
+      ...(await promptExpressCustomizations({
         yes: shouldAcceptPromptDefaults(options),
-      }),
-      options
-    );
-
-    let createdProjectDirectory = false;
-    let createdParentDirectories: string[] = [];
+        answers: overrides,
+      })),
+      ...overrides,
+    };
 
     try {
-      createdParentDirectories = await createMissingParentDirectories(projectPath);
+      await runScaffold(projectPath, async () => {
+        // Create project directory
+        await mkdir(projectPath);
 
-      // Create project directory
-      await mkdir(projectPath);
-      createdProjectDirectory = true;
-
-      // Create package.json
-      const packageJson = {
-        name: projectName,
-        version: '0.0.1',
-        description: '',
-        main: customizations.typescript ? 'dist/index.js' : 'src/index.js',
-        type: 'module',
-        scripts: {
-          dev: customizations.typescript ? 'tsx watch src/index.ts' : 'node --watch src/index.js',
-          build: customizations.typescript ? 'tsc' : 'echo "No build step needed"',
-          start: customizations.typescript ? 'node dist/index.js' : 'node src/index.js',
-          ...(customizations.eslint
-            ? {
-                lint: `eslint "src/**/*.${customizations.typescript ? 'ts' : 'js'}"`,
-              }
-            : {}),
-        },
-        keywords: [],
-        author: '',
-        license: 'MIT',
-      };
-
-      await writeFile(join(projectPath, 'package.json'), JSON.stringify(packageJson, null, 2));
-
-      // Create tsconfig.json if TypeScript is enabled
-      if (customizations.typescript) {
-        const tsconfig = {
-          compilerOptions: {
-            target: 'ES2022',
-            module: 'ES2022',
-            lib: ['ES2022'],
-            moduleResolution: 'node',
-            outDir: './dist',
-            rootDir: './src',
-            strict: true,
-            esModuleInterop: true,
-            skipLibCheck: true,
-            forceConsistentCasingInFileNames: true,
-            resolveJsonModule: true,
+        // Create package.json
+        const packageJson = {
+          name: projectName,
+          version: '0.0.1',
+          description: '',
+          main: customizations.typescript ? 'dist/index.js' : 'src/index.js',
+          type: 'module',
+          scripts: {
+            dev: customizations.typescript ? 'tsx watch src/index.ts' : 'node --watch src/index.js',
+            build: customizations.typescript ? 'tsc' : 'echo "No build step needed"',
+            start: customizations.typescript ? 'node dist/index.js' : 'node src/index.js',
+            ...(customizations.eslint
+              ? {
+                  lint: `eslint "src/**/*.${customizations.typescript ? 'ts' : 'js'}"`,
+                }
+              : {}),
           },
-          include: ['src/**/*'],
-          exclude: ['node_modules', 'dist'],
+          keywords: [],
+          author: '',
+          license: 'MIT',
         };
 
-        await writeFile(join(projectPath, 'tsconfig.json'), JSON.stringify(tsconfig, null, 2));
-      }
+        await writeFile(join(projectPath, 'package.json'), JSON.stringify(packageJson, null, 2));
 
-      // Create src directory structure based on pattern
-      await mkdir(join(projectPath, 'src'), { recursive: true });
+        // Create tsconfig.json if TypeScript is enabled
+        if (customizations.typescript) {
+          const tsconfig = {
+            compilerOptions: {
+              target: 'ES2022',
+              module: 'NodeNext',
+              moduleResolution: 'NodeNext',
+              lib: ['ES2022'],
+              types: ['node'],
+              outDir: './dist',
+              rootDir: './src',
+              strict: true,
+              esModuleInterop: true,
+              skipLibCheck: true,
+              forceConsistentCasingInFileNames: true,
+              resolveJsonModule: true,
+            },
+            include: ['src/**/*'],
+            exclude: ['node_modules', 'dist'],
+          };
 
-      // Generate pattern-specific structure
-      await generatePatternStructure(projectPath, customizations.pattern, customizations);
+          await writeFile(join(projectPath, 'tsconfig.json'), JSON.stringify(tsconfig, null, 2));
+        }
 
-      // Create .gitignore
-      const gitignore = `node_modules
+        // Create src directory structure based on pattern
+        await mkdir(join(projectPath, 'src'), { recursive: true });
+
+        // Generate pattern-specific structure
+        await generatePatternStructure(projectPath, customizations.pattern, customizations);
+
+        // Create .gitignore
+        const gitignore = `node_modules
 dist
 .env
 *.log
 .DS_Store
 `;
-      await writeFile(join(projectPath, '.gitignore'), gitignore);
+        await writeFile(join(projectPath, '.gitignore'), gitignore);
 
-      // Install dependencies
-      const installSpinner = spinner();
-      installSpinner.start('Installing dependencies...');
-      const installCommand =
-        packageManager === 'bun'
-          ? 'bun'
-          : packageManager === 'pnpm'
-            ? 'pnpm'
-            : packageManager === 'yarn'
-              ? 'yarn'
-              : 'npm';
+        const dependencies = [
+          'express',
+          ...(customizations.dotenv ? ['dotenv'] : []),
+          ...(customizations.cors ? ['cors'] : []),
+          ...(customizations.helmet ? ['helmet'] : []),
+        ];
+        const devDependencies = [
+          ...(customizations.typescript
+            ? [TYPESCRIPT_PACKAGE, 'tsx', '@types/express', '@types/node']
+            : []),
+          ...(customizations.typescript && customizations.cors ? ['@types/cors'] : []),
+          ...(customizations.eslint
+            ? getEslintPackages({ typescript: customizations.typescript })
+            : []),
+          ...(customizations.prettier ? ['prettier'] : []),
+        ];
 
-      const dependencies: string[] = ['express'];
-      const devDependencies: string[] = [];
-
-      if (customizations.typescript) {
-        devDependencies.push('tsx', '@types/express', '@types/node', 'typescript');
-      }
-
-      if (customizations.dotenv) {
-        dependencies.push('dotenv');
-      }
-
-      if (customizations.cors) {
-        dependencies.push('cors');
-        if (customizations.typescript) {
-          devDependencies.push('@types/cors');
-        }
-      }
-
-      if (customizations.helmet) {
-        dependencies.push('helmet');
-      }
-
-      try {
-        if (dependencies.length > 0) {
-          await exec(installCommand, getDependencyInstallArgs(packageManager, dependencies), {
-            cwd: projectPath,
-            stdio: 'inherit',
-          });
-        }
-
-        if (devDependencies.length > 0) {
-          await exec(
-            installCommand,
-            getDependencyInstallArgs(packageManager, devDependencies, true),
-            {
-              cwd: projectPath,
-              stdio: 'inherit',
-            }
-          );
-        }
-
-        installSpinner.stop('Dependencies installed');
-      } catch (error) {
-        installSpinner.stop('Failed to install dependencies');
-        throw error;
-      }
-
-      // Setup ESLint if requested
-      if (customizations.eslint) {
-        const eslintSpinner = spinner();
-        eslintSpinner.start('Setting up ESLint...');
-        try {
-          const eslintPackages = getEslintPackages({
-            typescript: customizations.typescript,
-          });
-          const eslintArgs = getDependencyInstallArgs(packageManager, eslintPackages, true);
-          await exec(installCommand, eslintArgs, {
-            cwd: projectPath,
-            stdio: 'inherit',
-          });
-
+        // Setup ESLint if requested
+        if (customizations.eslint) {
           const eslintConfig = customizations.typescript
             ? `module.exports = {
   parser: '@typescript-eslint/parser',
@@ -888,73 +765,43 @@ dist
 };`;
 
           await writeFile(join(projectPath, '.eslintrc.cjs'), eslintConfig);
-          eslintSpinner.stop('ESLint configured');
-        } catch (error) {
-          eslintSpinner.stop('Failed to setup ESLint');
-          throw error;
         }
-      }
 
-      // Setup Prettier if requested
-      if (customizations.prettier) {
-        const prettierSpinner = spinner();
-        prettierSpinner.start('Setting up Prettier...');
-        try {
-          const prettierArgs =
-            packageManager === 'bun'
-              ? ['add', '-d', 'prettier']
-              : packageManager === 'pnpm' || packageManager === 'yarn'
-                ? ['add', '-D', 'prettier']
-                : ['install', '--save-dev', 'prettier'];
-          await exec(installCommand, prettierArgs, {
-            cwd: projectPath,
-            stdio: 'inherit',
-          });
-
-          const prettierConfig = `{
-  "semi": true,
-  "singleQuote": false,
-  "tabWidth": 2,
-  "trailingComma": "es5"
-}`;
-          await writeFile(join(projectPath, '.prettierrc'), prettierConfig);
-
-          const prettierIgnore = `node_modules
-dist
-build
-.coverage`;
-          await writeFile(join(projectPath, '.prettierignore'), prettierIgnore);
-          prettierSpinner.stop('Prettier configured');
-        } catch (error) {
-          prettierSpinner.stop('Failed to setup Prettier');
-          throw error;
+        // Setup Prettier if requested
+        if (customizations.prettier) {
+          await writePrettierConfig(projectPath, ['node_modules', 'dist', 'build', 'coverage']);
         }
-      }
 
-      // Detect package manager from created project (after install creates lock file)
-      const detectedPm = detectPackageManager(projectPath);
+        // Install dependencies
+        await runStep(
+          {
+            start: 'Installing dependencies...',
+            done: 'Dependencies installed',
+            failed: 'Failed to install dependencies',
+          },
+          async () => {
+            await addPackages(projectPath, packageManager, dependencies);
+            await addPackages(projectPath, packageManager, devDependencies, { dev: true });
+          }
+        );
 
-      logger.success(`Project ${projectName} created successfully!`);
-      logger.info(`Next steps:`);
-      logger.info(`  cd ${directory}`);
-      logger.info(`  ${getDevCommand(detectedPm)}`);
+        // Detect package manager from created project (after install creates lock file)
+        const detectedPm = detectPackageManager(projectPath);
+
+        logger.success(`Project ${projectName} created successfully!`);
+        logger.info(`Next steps:`);
+        logger.info(`  cd ${directory}`);
+        logger.info(`  ${getDevCommand(detectedPm)}`);
+      });
     } catch (error) {
-      if (createdProjectDirectory || createdParentDirectories.length > 0) {
-        try {
-          await cleanupFailedScaffold(projectPath, createdParentDirectories);
-        } catch (cleanupError) {
-          logger.warn(
-            `Failed to clean up ${directory}: ${
-              cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
-            }`
-          );
-        }
+      if (isCliExitError(error)) {
+        throw error;
       }
 
       logger.error(
         `Failed to create project: ${error instanceof Error ? error.message : String(error)}`
       );
-      throw error;
+      throw new CliExitError(1, error instanceof Error ? error.message : String(error));
     }
   },
 };

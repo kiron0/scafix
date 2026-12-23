@@ -81,9 +81,9 @@ describe.sequential('viteReactAdapter', () => {
       yes: true,
     });
 
-    expect(mocks.promptViteReactCustomizations).toHaveBeenCalledWith({
-      yes: true,
-    });
+    expect(mocks.promptViteReactCustomizations).toHaveBeenCalledWith(
+      expect.objectContaining({ yes: true })
+    );
     expect(mocks.exec).toHaveBeenCalledWith(
       'npm',
       ['create', 'vite@latest', 'demo-vite', '--', '--template', 'react-ts', '--no-interactive'],
@@ -165,6 +165,29 @@ describe.sequential('viteReactAdapter', () => {
     expect(await readFile(join(projectPath, 'src', 'index.css'), 'utf8')).toContain(
       '@tailwind base;'
     );
+  });
+
+  it('rejects shadcn with Tailwind v3 before creating anything', async () => {
+    mocks.promptViteReactCustomizations.mockResolvedValue({
+      framework: 'react',
+      prettier: false,
+      shadcn: false,
+      tailwind: false,
+      typescript: true,
+    });
+
+    await expect(
+      viteReactAdapter.create({
+        packageManager: 'npm',
+        projectName: 'demo-vite-v3',
+        shadcn: true,
+        tailwind: true,
+        tailwindVersion: 'v3',
+        yes: true,
+      })
+    ).rejects.toThrow('shadcn needs Tailwind CSS v4');
+
+    expect(mocks.exec).not.toHaveBeenCalled();
   });
 
   it('uses the selected package manager to run shadcn for bun projects', async () => {
@@ -304,9 +327,9 @@ describe.sequential('viteReactAdapter', () => {
     );
     expect(viteConfig).toContain("import { fileURLToPath, URL } from 'node:url';");
     expect(viteConfig).toContain("fileURLToPath(new URL('./src', import.meta.url))");
-    expect(tsconfig.compilerOptions.baseUrl).toBe('.');
+    expect(tsconfig.compilerOptions.baseUrl).toBeUndefined();
     expect(tsconfig.compilerOptions.paths?.['@/*']).toEqual(['./src/*']);
-    expect(tsconfigApp.compilerOptions.baseUrl).toBe('.');
+    expect(tsconfigApp.compilerOptions.baseUrl).toBeUndefined();
     expect(tsconfigApp.compilerOptions.paths?.['@/*']).toEqual(['./src/*']);
     expect(await readFile(join(projectPath, 'src', 'style.css'), 'utf8')).toContain(
       '@import "tailwindcss";'
@@ -436,7 +459,15 @@ describe.sequential('viteReactAdapter', () => {
 
   it.each([
     {
-      args: ['create', 'vite@latest', 'demo-vite-npm', '--', '--template', 'react-ts', '--no-interactive'],
+      args: [
+        'create',
+        'vite@latest',
+        'demo-vite-npm',
+        '--',
+        '--template',
+        'react-ts',
+        '--no-interactive',
+      ],
       cmd: 'npm',
       packageManager: 'npm',
     },

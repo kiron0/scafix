@@ -60,14 +60,7 @@ describe.sequential('expoAdapter', () => {
 
     expect(mocks.exec).toHaveBeenCalledWith(
       'npx',
-      [
-        '--yes',
-        'create-expo-app@latest',
-        'demo-expo-npm',
-        '--template',
-        'default@sdk-55',
-        '--yes',
-      ],
+      ['--yes', 'create-expo-app@latest', 'demo-expo-npm', '--template', 'default@sdk-55', '--yes'],
       expect.objectContaining({ cwd: tempDir, stdio: 'inherit' })
     );
   });

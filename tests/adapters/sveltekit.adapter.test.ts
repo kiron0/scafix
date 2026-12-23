@@ -47,9 +47,9 @@ describe.sequential('sveltekitAdapter', () => {
           ? (args[3] as string)
           : args[0] === 'sv' && args[1] === 'create'
             ? (args[2] as string)
-          : args[0] === 'dlx' && args[1] === 'sv' && args[2] === 'create'
-            ? (args[3] as string)
-            : undefined;
+            : args[0] === 'dlx' && args[1] === 'sv' && args[2] === 'create'
+              ? (args[3] as string)
+              : undefined;
       if (!projectName || options?.cwd !== tempDir) {
         return;
       }

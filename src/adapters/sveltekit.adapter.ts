@@ -6,11 +6,7 @@ import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
 import { detectYarnFlavor, getDlxCommand } from '../utils/package-manager.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
-import {
-  cleanupFailedScaffold,
-  createMissingParentDirectories,
-  reconcileGeneratedPackageJsonName,
-} from './shared/scaffold.js';
+import { reconcileGeneratedPackageJsonName, runScaffold } from './shared/scaffold.js';
 import {
   assertSupportedStackOverrides,
   resolveChoiceOverride,
@@ -31,6 +27,12 @@ function resolveSvelteKitTypesOverride(
   value: unknown
 ): Awaited<ReturnType<typeof promptSvelteKitCustomizations>>['types'] | undefined {
   return resolveChoiceOverride(value, 'types', ['ts', 'jsdoc']);
+}
+
+function resolveSvelteKitTypeMode(options: CreateOptions): 'ts' | 'jsdoc' | undefined {
+  const types = resolveSvelteKitTypesOverride(options.types);
+  const typescript = resolveBooleanOverride(options.typescript);
+  return types ?? (typescript === undefined ? undefined : typescript ? 'ts' : 'jsdoc');
 }
 
 export const sveltekitAdapter: StackAdapter = {
@@ -63,18 +65,16 @@ export const sveltekitAdapter: StackAdapter = {
 
     const promptedCustomizations = await promptSvelteKitCustomizations({
       yes: shouldAcceptPromptDefaults(options),
+      answers: {
+        template: resolveSvelteKitTemplateOverride(options.template),
+        types: resolveSvelteKitTypeMode(options),
+      },
     });
     const customizations = {
       ...promptedCustomizations,
       template:
         resolveSvelteKitTemplateOverride(options.template) ?? promptedCustomizations.template,
-      types:
-        resolveSvelteKitTypesOverride(options.types) ??
-        (resolveBooleanOverride(options.typescript) === undefined
-          ? promptedCustomizations.types
-          : resolveBooleanOverride(options.typescript)
-            ? 'ts'
-            : 'jsdoc'),
+      types: resolveSvelteKitTypeMode(options) ?? promptedCustomizations.types,
     };
     const yarnFlavor = packageManager === 'yarn' ? detectYarnFlavor() : undefined;
     const addArgs =
@@ -97,15 +97,10 @@ export const sveltekitAdapter: StackAdapter = {
     );
 
     const projectPath = join(process.cwd(), directory);
-    let createdParentDirectories: string[] = [];
 
-    try {
-      createdParentDirectories = await createMissingParentDirectories(projectPath);
+    await runScaffold(projectPath, async () => {
       await exec(dlx.cmd, dlx.args, { cwd: process.cwd(), stdio: 'inherit' });
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
-    } catch (error) {
-      await cleanupFailedScaffold(projectPath, createdParentDirectories);
-      throw error;
-    }
+    });
   },
 };

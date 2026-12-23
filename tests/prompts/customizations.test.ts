@@ -274,3 +274,36 @@ describe('promptNpmPackageCustomizations', () => {
     expect(mocks.cancel).toHaveBeenCalledWith(expect.stringContaining(APP_CONFIG.thankYouMessage));
   });
 });
+
+describe('answers passed as flags', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('skips questions that already have an answer', async () => {
+    mocks.confirm.mockResolvedValue(false);
+
+    const result = await promptNextCustomizations({
+      answers: { tailwind: false, typescript: false },
+    });
+
+    expect(mocks.select).not.toHaveBeenCalled();
+    expect(mocks.confirm).not.toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Add Tailwind CSS?' })
+    );
+    expect(mocks.confirm).not.toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Add shadcn/ui?' })
+    );
+    expect(result).toMatchObject({ shadcn: false, tailwind: false, typescript: false });
+  });
+
+  it('stops at the first cancelled question', async () => {
+    mocks.select.mockResolvedValue(promptCancelled);
+    mocks.confirm.mockResolvedValue(true);
+
+    await expect(promptAngularCustomizations()).rejects.toMatchObject({ exitCode: 130 });
+
+    expect(mocks.select).toHaveBeenCalledTimes(1);
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+});

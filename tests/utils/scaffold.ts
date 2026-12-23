@@ -66,6 +66,16 @@ export function runGeneratedLint(projectPath: string, pattern: string): void {
   }
 }
 
+export interface PackSummary {
+  filename: string;
+  files?: Array<{ path: string }>;
+}
+
+export function parsePackSummary(packOutput: string): PackSummary {
+  const [summary] = Object.values(JSON.parse(packOutput) as Record<string, PackSummary>);
+  return summary;
+}
+
 export function getPackedFileNames(projectPath: string, cachePath: string): string[] {
   const packOutput = execNpmSync(['pack', '--dry-run', '--json', '--cache', cachePath], {
     cwd: projectPath,
@@ -73,11 +83,7 @@ export function getPackedFileNames(projectPath: string, cachePath: string): stri
     stdio: 'pipe',
   });
 
-  const [packSummary] = JSON.parse(packOutput) as Array<{
-    files?: Array<{ path: string }>;
-  }>;
-
-  return (packSummary?.files ?? []).map((file) => file.path);
+  return (parsePackSummary(packOutput).files ?? []).map((file) => file.path);
 }
 
 export function runGeneratedCommand(

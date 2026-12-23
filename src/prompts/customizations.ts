@@ -64,11 +64,7 @@ export interface NpmPackageCustomizations {
 }
 
 export interface ExpoCustomizations {
-  template: 'default@sdk-55' | 'blank' | 'tabs' | 'bare-minimum';
-}
-
-export interface RemixCustomizations {
-  template: 'remix';
+  template: 'default' | 'default@sdk-55' | 'blank' | 'tabs' | 'bare-minimum';
 }
 
 export interface FastifyCustomizations {
@@ -77,20 +73,28 @@ export interface FastifyCustomizations {
 
 export interface TauriCustomizations {
   template:
-    | 'vanilla'
-    | 'vanilla-ts'
-    | 'react'
-    | 'react-ts'
-    | 'vue'
-    | 'vue-ts'
-    | 'svelte'
-    | 'svelte-ts';
+    'vanilla' | 'vanilla-ts' | 'react' | 'react-ts' | 'vue' | 'vue-ts' | 'svelte' | 'svelte-ts';
 }
 
 export interface T3Customizations {
   packages: string[];
   appRouter: boolean;
 }
+
+export interface T3Answers {
+  appRouter: boolean;
+  trpc: boolean;
+  prisma: boolean;
+  tailwind: boolean;
+  nextAuth: boolean;
+}
+
+export interface PromptOptions<T> {
+  yes?: boolean;
+  answers?: Partial<T>;
+}
+
+type SelectOption<T> = { label: string; value: T; hint?: string };
 
 export interface AngularCustomizations {
   style: 'css' | 'scss' | 'less';
@@ -99,800 +103,392 @@ export interface AngularCustomizations {
   zard: boolean;
 }
 
-function isPromptCancelledError(error: unknown): boolean {
-  return error instanceof Error && error.message === 'Prompt cancelled';
+class PromptCancelledError extends Error {
+  constructor() {
+    super('Prompt cancelled');
+  }
 }
 
-function unwrapPromptResponse<T>(response: T | symbol | undefined | null): T | undefined {
+function unwrapPromptResponse<T>(response: unknown): T | undefined {
   if (typeof response === 'symbol') {
-    throw new Error('Prompt cancelled');
+    throw new PromptCancelledError();
   }
 
-  return response ?? undefined;
+  return (response as T | null | undefined) ?? undefined;
 }
 
-function abortCustomizationPrompt(error: unknown): never {
-  logger.debug(`Prompt cancelled: ${error}`);
-  cancel(chalk.cyan(APP_CONFIG.thankYouMessage));
-  throw new CliExitError(130);
+async function askSelect<T extends string | boolean>(
+  answer: T | undefined,
+  message: string,
+  options: SelectOption<T>[]
+): Promise<T> {
+  if (answer !== undefined) {
+    return answer;
+  }
+
+  const response = await select<unknown>({ message, options: options as SelectOption<unknown>[] });
+  return unwrapPromptResponse<T>(response) ?? options[0].value;
+}
+
+async function askConfirm(
+  answer: boolean | undefined,
+  message: string,
+  initialValue: boolean
+): Promise<boolean> {
+  if (answer !== undefined) {
+    return answer;
+  }
+
+  return unwrapPromptResponse<boolean>(await confirm({ message, initialValue })) ?? initialValue;
+}
+
+function askTypeScript(answer: boolean | undefined): Promise<boolean> {
+  return askSelect(answer, 'Use TypeScript?', [
+    { label: 'Yes', value: true },
+    { label: 'No (JavaScript)', value: false },
+  ]);
+}
+
+function askLanguage(answer: 'ts' | 'js' | undefined): Promise<'ts' | 'js'> {
+  return askSelect(answer, 'Use TypeScript or JavaScript?', [
+    { label: 'TypeScript', value: 'ts' },
+    { label: 'JavaScript', value: 'js' },
+  ]);
+}
+
+async function collectAnswers<T extends object>(
+  options: PromptOptions<T>,
+  defaults: T,
+  ask: (answers: Partial<T>) => Promise<T>
+): Promise<T> {
+  if (options.yes) {
+    return defaults;
+  }
+
+  try {
+    return await ask(options.answers ?? {});
+  } catch (error) {
+    if (error instanceof PromptCancelledError) {
+      logger.debug(`Prompt cancelled: ${error}`);
+      cancel(chalk.cyan(APP_CONFIG.thankYouMessage));
+      throw new CliExitError(130);
+    }
+
+    throw error;
+  }
 }
 
 export async function promptViteReactCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<ViteReactCustomizations> = {}
 ): Promise<ViteReactCustomizations> {
-  if (options.yes) {
-    return {
-      framework: 'react',
-      typescript: true,
-      tailwind: false,
-      shadcn: false,
-      prettier: false,
-    };
-  }
+  const defaults: ViteReactCustomizations = {
+    framework: 'react',
+    typescript: true,
+    tailwind: false,
+    shadcn: false,
+    prettier: false,
+  };
 
-  try {
-    const customizations: ViteReactCustomizations = {
-      framework: 'react',
-      typescript: true,
-      tailwind: false,
-      shadcn: false,
-      prettier: false,
-    };
-
-    const frameworkResponse = await select({
-      message: 'Select Vite framework:',
-      options: [
-        { label: 'React', value: 'react' },
-        { label: 'Vue', value: 'vue' },
-      ],
-    });
-    customizations.framework =
-      (unwrapPromptResponse(frameworkResponse) as ViteReactCustomizations['framework']) ?? 'react';
-
-    // TypeScript or JavaScript
-    const tsResponse = await select({
-      message: 'Use TypeScript?',
-      options: [
-        { label: 'Yes', value: true },
-        { label: 'No (JavaScript)', value: false },
-      ],
-    });
-    customizations.typescript = unwrapPromptResponse(tsResponse) ?? true;
-
-    // Tailwind CSS
-    const tailwindResponse = await confirm({
-      message: 'Add Tailwind CSS?',
-      initialValue: false,
-    });
-    customizations.tailwind = unwrapPromptResponse(tailwindResponse) ?? false;
-
-    if (customizations.tailwind) {
-      const tailwindVersionResponse = await select({
-        message: 'Tailwind CSS version:',
-        options: [
+  return collectAnswers(options, defaults, async (answers) => {
+    const framework = await askSelect(answers.framework, 'Select Vite framework:', [
+      { label: 'React', value: 'react' },
+      { label: 'Vue', value: 'vue' },
+    ]);
+    const typescript = await askTypeScript(answers.typescript);
+    const tailwind = await askConfirm(answers.tailwind, 'Add Tailwind CSS?', false);
+    const tailwindVersion = tailwind
+      ? await askSelect(answers.tailwindVersion, 'Tailwind CSS version:', [
           { label: 'v4 (Latest)', value: 'v4' },
           { label: 'v3 (Stable)', value: 'v3' },
-        ],
-      });
-      customizations.tailwindVersion = unwrapPromptResponse(tailwindVersionResponse) ?? 'v4';
-    }
+        ])
+      : undefined;
+    const shadcn =
+      tailwindVersion === 'v4'
+        ? await askConfirm(
+            answers.shadcn,
+            framework === 'vue' ? 'Add shadcn-vue?' : 'Add shadcn/ui?',
+            false
+          )
+        : false;
+    const prettier = await askConfirm(answers.prettier, 'Add Prettier?', false);
 
-    // Shadcn UI
-    if (customizations.tailwind) {
-      const shadcnResponse = await confirm({
-        message:
-          customizations.framework === 'vue' ? 'Add shadcn-vue?' : 'Add shadcn/ui?',
-        initialValue: false,
-      });
-      customizations.shadcn = unwrapPromptResponse(shadcnResponse) ?? false;
-    }
-
-    // Prettier
-    const prettierResponse = await confirm({
-      message: 'Add Prettier?',
-      initialValue: false,
-    });
-    customizations.prettier = unwrapPromptResponse(prettierResponse) ?? false;
-
-    return customizations;
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+    return {
+      framework,
+      typescript,
+      tailwind,
+      ...(tailwindVersion ? { tailwindVersion } : {}),
+      shadcn,
+      prettier,
+    };
+  });
 }
 
 export async function promptNextCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<NextCustomizations> = {}
 ): Promise<NextCustomizations> {
-  if (options.yes) {
+  const defaults: NextCustomizations = {
+    typescript: true,
+    tailwind: true,
+    shadcn: false,
+    eslint: true,
+    prettier: false,
+    appRouter: true,
+    srcDir: true,
+  };
+
+  return collectAnswers(options, defaults, async (answers) => {
+    const typescript = await askTypeScript(answers.typescript);
+    const tailwind = await askConfirm(answers.tailwind, 'Add Tailwind CSS?', true);
+    const shadcn = tailwind ? await askConfirm(answers.shadcn, 'Add shadcn/ui?', false) : false;
+
     return {
-      typescript: true,
-      tailwind: true,
-      shadcn: false,
-      eslint: true,
-      prettier: false,
-      appRouter: true,
-      srcDir: true,
+      typescript,
+      tailwind,
+      shadcn,
+      eslint: await askConfirm(answers.eslint, 'Add ESLint?', true),
+      prettier: await askConfirm(answers.prettier, 'Add Prettier?', false),
+      appRouter: await askConfirm(answers.appRouter, 'Use App Router?', true),
+      srcDir: await askConfirm(answers.srcDir, 'Use src/ directory?', true),
     };
-  }
-
-  try {
-    const customizations: NextCustomizations = {
-      typescript: true,
-      tailwind: true,
-      shadcn: false,
-      eslint: true,
-      prettier: false,
-      appRouter: true,
-      srcDir: true,
-    };
-
-    // TypeScript
-    const tsResponse = await select({
-      message: 'Use TypeScript?',
-      options: [
-        { label: 'Yes', value: true },
-        { label: 'No (JavaScript)', value: false },
-      ],
-    });
-    customizations.typescript = unwrapPromptResponse(tsResponse) ?? true;
-
-    // Tailwind CSS
-    const tailwindResponse = await confirm({
-      message: 'Add Tailwind CSS?',
-      initialValue: true,
-    });
-    customizations.tailwind = unwrapPromptResponse(tailwindResponse) ?? true;
-
-    // Shadcn UI
-    if (customizations.tailwind) {
-      const shadcnResponse = await confirm({
-        message: 'Add shadcn/ui?',
-        initialValue: false,
-      });
-      customizations.shadcn = unwrapPromptResponse(shadcnResponse) ?? false;
-    }
-
-    // ESLint
-    const eslintResponse = await confirm({
-      message: 'Add ESLint?',
-      initialValue: true,
-    });
-    customizations.eslint = unwrapPromptResponse(eslintResponse) ?? true;
-
-    // Prettier
-    const prettierResponse = await confirm({
-      message: 'Add Prettier?',
-      initialValue: false,
-    });
-    customizations.prettier = unwrapPromptResponse(prettierResponse) ?? false;
-
-    // App Router
-    const appRouterResponse = await confirm({
-      message: 'Use App Router?',
-      initialValue: true,
-    });
-    customizations.appRouter = unwrapPromptResponse(appRouterResponse) ?? true;
-
-    // src directory
-    const srcDirResponse = await confirm({
-      message: 'Use src/ directory?',
-      initialValue: true,
-    });
-    customizations.srcDir = unwrapPromptResponse(srcDirResponse) ?? true;
-
-    return customizations;
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+  });
 }
 
 export async function promptAstroCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<AstroCustomizations> = {}
 ): Promise<AstroCustomizations> {
-  if (options.yes) {
-    return {
-      template: 'minimal',
-    };
-  }
-
-  try {
-    const templateResponse = await select({
-      message: 'Select Astro template:',
-      options: [
-        { label: 'Minimal', hint: 'Smallest Astro starter', value: 'minimal' },
-        { label: 'Blog', hint: 'Content-focused starter', value: 'blog' },
-        { label: 'Docs', hint: 'Documentation-focused starter', value: 'docs' },
-      ],
-    });
-
-    return {
-      template:
-        (unwrapPromptResponse(templateResponse) as AstroCustomizations['template']) ?? 'minimal',
-    };
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+  return collectAnswers(options, { template: 'minimal' }, async (answers) => ({
+    template: await askSelect(answers.template, 'Select Astro template:', [
+      { label: 'Minimal', hint: 'Smallest Astro starter', value: 'minimal' },
+      { label: 'Blog', hint: 'Content-focused starter', value: 'blog' },
+      { label: 'Docs', hint: 'Documentation-focused starter', value: 'docs' },
+    ]),
+  }));
 }
 
 export async function promptSvelteKitCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<SvelteKitCustomizations> = {}
 ): Promise<SvelteKitCustomizations> {
-  if (options.yes) {
-    return {
-      template: 'minimal',
-      types: 'ts',
-    };
-  }
-
-  try {
-    const templateResponse = await select({
-      message: 'Select SvelteKit template:',
-      options: [
-        { label: 'Minimal', hint: 'Smallest app starter', value: 'minimal' },
-        { label: 'Demo', hint: 'Feature-rich demo app', value: 'demo' },
-        { label: 'Library', hint: 'Reusable package starter', value: 'library' },
-      ],
-    });
-
-    const typesResponse = await select({
-      message: 'Type checking mode:',
-      options: [
-        { label: 'TypeScript', value: 'ts' },
-        { label: 'JSDoc / CheckJS', value: 'jsdoc' },
-      ],
-    });
-
-    return {
-      template:
-        (unwrapPromptResponse(templateResponse) as SvelteKitCustomizations['template']) ??
-        'minimal',
-      types: (unwrapPromptResponse(typesResponse) as SvelteKitCustomizations['types']) ?? 'ts',
-    };
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+  return collectAnswers(options, { template: 'minimal', types: 'ts' }, async (answers) => ({
+    template: await askSelect(answers.template, 'Select SvelteKit template:', [
+      { label: 'Minimal', hint: 'Smallest app starter', value: 'minimal' },
+      { label: 'Demo', hint: 'Feature-rich demo app', value: 'demo' },
+      { label: 'Library', hint: 'Reusable package starter', value: 'library' },
+    ]),
+    types: await askSelect(answers.types, 'Type checking mode:', [
+      { label: 'TypeScript', value: 'ts' },
+      { label: 'JSDoc / CheckJS', value: 'jsdoc' },
+    ]),
+  }));
 }
 
 export async function promptNuxtCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<NuxtCustomizations> = {}
 ): Promise<NuxtCustomizations> {
-  if (options.yes) {
-    return {
-      template: 'minimal',
-    };
-  }
-
-  try {
-    const templateResponse = await select({
-      message: 'Select Nuxt template:',
-      options: [
-        { label: 'Minimal', hint: 'Lean Nuxt 4 starter', value: 'minimal' },
-        { label: 'Content', hint: 'Content-driven website starter', value: 'content' },
-        { label: 'UI', hint: 'Nuxt UI starter', value: 'ui' },
-      ],
-    });
-
-    return {
-      template:
-        (unwrapPromptResponse(templateResponse) as NuxtCustomizations['template']) ?? 'minimal',
-    };
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+  return collectAnswers(options, { template: 'minimal' }, async (answers) => ({
+    template: await askSelect(answers.template, 'Select Nuxt template:', [
+      { label: 'Minimal', hint: 'Lean Nuxt 4 starter', value: 'minimal' },
+      { label: 'Content', hint: 'Content-driven website starter', value: 'content' },
+      { label: 'UI', hint: 'Nuxt UI starter', value: 'ui' },
+    ]),
+  }));
 }
 
 export async function promptNestCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<NestCustomizations> = {}
 ): Promise<NestCustomizations> {
-  if (options.yes) {
-    return {
-      language: 'ts',
-      strict: true,
-    };
-  }
-
-  try {
-    const languageResponse = await select({
-      message: 'Use TypeScript or JavaScript?',
-      options: [
-        { label: 'TypeScript', value: 'ts' },
-        { label: 'JavaScript', value: 'js' },
-      ],
-    });
-
-    const strictResponse = await confirm({
-      message: 'Enable strict TypeScript mode?',
-      initialValue: true,
-    });
+  return collectAnswers(options, { language: 'ts', strict: true }, async (answers) => {
+    const language = await askLanguage(answers.language);
 
     return {
-      language: (unwrapPromptResponse(languageResponse) as NestCustomizations['language']) ?? 'ts',
-      strict: unwrapPromptResponse(strictResponse) ?? true,
+      language,
+      strict:
+        language === 'ts'
+          ? await askConfirm(answers.strict, 'Enable strict TypeScript mode?', true)
+          : false,
     };
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+  });
 }
 
 export async function promptHonoCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<HonoCustomizations> = {}
 ): Promise<HonoCustomizations> {
-  if (options.yes) {
-    return {
-      template: 'nodejs',
-    };
-  }
-
-  try {
-    const templateResponse = await select({
-      message: 'Select Hono runtime template:',
-      options: [
-        { label: 'Node.js', value: 'nodejs' },
-        { label: 'Bun', value: 'bun' },
-        { label: 'Cloudflare Workers', value: 'cloudflare-workers' },
-        { label: 'Vercel', value: 'vercel' },
-      ],
-    });
-
-    return {
-      template:
-        (unwrapPromptResponse(templateResponse) as HonoCustomizations['template']) ?? 'nodejs',
-    };
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+  return collectAnswers(options, { template: 'nodejs' }, async (answers) => ({
+    template: await askSelect(answers.template, 'Select Hono runtime template:', [
+      { label: 'Node.js', value: 'nodejs' },
+      { label: 'Bun', value: 'bun' },
+      { label: 'Cloudflare Workers', value: 'cloudflare-workers' },
+      { label: 'Vercel', value: 'vercel' },
+    ]),
+  }));
 }
 
 export async function promptExpressCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<ExpressCustomizations> = {}
 ): Promise<ExpressCustomizations> {
-  if (options.yes) {
-    return {
-      typescript: true,
-      pattern: 'mvc',
-      eslint: true,
-      prettier: false,
-      cors: false,
-      helmet: false,
-      dotenv: true,
-    };
-  }
+  const defaults: ExpressCustomizations = {
+    typescript: true,
+    pattern: 'mvc',
+    eslint: true,
+    prettier: false,
+    cors: false,
+    helmet: false,
+    dotenv: true,
+  };
 
-  try {
-    const customizations: ExpressCustomizations = {
-      typescript: true,
-      pattern: 'mvc',
-      eslint: true,
-      prettier: false,
-      cors: false,
-      helmet: false,
-      dotenv: true,
-    };
-
-    // TypeScript
-    const tsResponse = await select({
-      message: 'Use TypeScript?',
-      options: [
-        { label: 'Yes', value: true },
-        { label: 'No (JavaScript)', value: false },
-      ],
-    });
-    customizations.typescript = unwrapPromptResponse(tsResponse) ?? true;
-
-    // Architecture Pattern
-    const patternResponse = await select({
-      message: 'Select architecture pattern:',
-      options: [
-        {
-          label: 'MVC (Model-View-Controller)',
-          hint: 'Separates concerns into models, views, and controllers',
-          value: 'mvc',
-        },
-        {
-          label: 'REST API',
-          hint: 'RESTful API with routes, controllers, and services',
-          value: 'rest',
-        },
-        {
-          label: 'Layered Architecture',
-          hint: 'Presentation, Business, and Data layers',
-          value: 'layered',
-        },
-        {
-          label: 'Simple',
-          hint: 'Minimal structure with routes and middleware',
-          value: 'simple',
-        },
-      ],
-    });
-    customizations.pattern = unwrapPromptResponse(patternResponse) ?? 'mvc';
-
-    // ESLint
-    const eslintResponse = await confirm({
-      message: 'Add ESLint?',
-      initialValue: true,
-    });
-    customizations.eslint = unwrapPromptResponse(eslintResponse) ?? true;
-
-    // Prettier
-    const prettierResponse = await confirm({
-      message: 'Add Prettier?',
-      initialValue: false,
-    });
-    customizations.prettier = unwrapPromptResponse(prettierResponse) ?? false;
-
-    // CORS
-    const corsResponse = await confirm({
-      message: 'Add CORS support?',
-      initialValue: false,
-    });
-    customizations.cors = unwrapPromptResponse(corsResponse) ?? false;
-
-    // Helmet
-    const helmetResponse = await confirm({
-      message: 'Add Helmet (security headers)?',
-      initialValue: false,
-    });
-    customizations.helmet = unwrapPromptResponse(helmetResponse) ?? false;
-
-    // dotenv
-    const dotenvResponse = await confirm({
-      message: 'Add dotenv for environment variables?',
-      initialValue: true,
-    });
-    customizations.dotenv = unwrapPromptResponse(dotenvResponse) ?? true;
-
-    return customizations;
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+  return collectAnswers(options, defaults, async (answers) => ({
+    typescript: await askTypeScript(answers.typescript),
+    pattern: await askSelect(answers.pattern, 'Select architecture pattern:', [
+      {
+        label: 'MVC (Model-View-Controller)',
+        hint: 'Separates concerns into models, views, and controllers',
+        value: 'mvc',
+      },
+      {
+        label: 'REST API',
+        hint: 'RESTful API with routes, controllers, and services',
+        value: 'rest',
+      },
+      {
+        label: 'Layered Architecture',
+        hint: 'Presentation, Business, and Data layers',
+        value: 'layered',
+      },
+      {
+        label: 'Simple',
+        hint: 'Minimal structure with routes and middleware',
+        value: 'simple',
+      },
+    ]),
+    eslint: await askConfirm(answers.eslint, 'Add ESLint?', true),
+    prettier: await askConfirm(answers.prettier, 'Add Prettier?', false),
+    cors: await askConfirm(answers.cors, 'Add CORS support?', false),
+    helmet: await askConfirm(answers.helmet, 'Add Helmet (security headers)?', false),
+    dotenv: await askConfirm(answers.dotenv, 'Add dotenv for environment variables?', true),
+  }));
 }
 
 export async function promptNpmPackageCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<NpmPackageCustomizations> = {}
 ): Promise<NpmPackageCustomizations> {
-  if (options.yes) {
-    return {
-      typescript: true,
-      buildTool: 'tsup',
-      eslint: true,
-      prettier: false,
-      testFramework: 'none',
-    };
-  }
+  const defaults: NpmPackageCustomizations = {
+    typescript: true,
+    buildTool: 'tsup',
+    eslint: true,
+    prettier: false,
+    testFramework: 'none',
+  };
 
-  try {
-    const customizations: NpmPackageCustomizations = {
-      typescript: true,
-      buildTool: 'tsup',
-      eslint: true,
-      prettier: false,
-      testFramework: 'none',
-    };
-
-    // TypeScript
-    const tsResponse = await select({
-      message: 'Use TypeScript?',
-      options: [
-        { label: 'Yes', value: true },
-        { label: 'No (JavaScript)', value: false },
-      ],
-    });
-    customizations.typescript = unwrapPromptResponse(tsResponse) ?? true;
-
-    // Build tool (only ask if TypeScript is selected)
-    if (customizations.typescript) {
-      const buildToolResponse = await select({
-        message: 'Select build tool:',
-        options: [
-          {
-            label: 'tsup',
-            hint: 'Fast, zero-config bundler (Recommended)',
-            value: 'tsup',
-          },
-          {
-            label: 'Rollup',
-            hint: 'Module bundler with tree-shaking',
-            value: 'rollup',
-          },
-          {
-            label: 'esbuild',
-            hint: 'Extremely fast JavaScript bundler',
-            value: 'esbuild',
-          },
+  return collectAnswers(options, defaults, async (answers) => {
+    const typescript = await askTypeScript(answers.typescript);
+    const buildTool = typescript
+      ? await askSelect(answers.buildTool, 'Select build tool:', [
+          { label: 'tsup', hint: 'Fast, zero-config bundler (Recommended)', value: 'tsup' },
+          { label: 'Rollup', hint: 'Module bundler with tree-shaking', value: 'rollup' },
+          { label: 'esbuild', hint: 'Extremely fast JavaScript bundler', value: 'esbuild' },
           {
             label: 'None (TypeScript compiler only)',
             hint: 'Use tsc directly',
             value: 'none',
           },
-        ],
-      });
-      customizations.buildTool = unwrapPromptResponse(buildToolResponse) ?? 'tsup';
-    }
+        ])
+      : defaults.buildTool;
 
-    // ESLint
-    const eslintResponse = await confirm({
-      message: 'Add ESLint?',
-      initialValue: true,
-    });
-    customizations.eslint = unwrapPromptResponse(eslintResponse) ?? true;
-
-    // Prettier
-    const prettierResponse = await confirm({
-      message: 'Add Prettier?',
-      initialValue: false,
-    });
-    customizations.prettier = unwrapPromptResponse(prettierResponse) ?? false;
-
-    // Test framework
-    const testFrameworkResponse = await select({
-      message: 'Add test setup?',
-      options: [
+    return {
+      typescript,
+      buildTool,
+      eslint: await askConfirm(answers.eslint, 'Add ESLint?', true),
+      prettier: await askConfirm(answers.prettier, 'Add Prettier?', false),
+      testFramework: await askSelect(answers.testFramework, 'Add test setup?', [
         { label: 'None', value: 'none' },
-        {
-          label: 'Vitest',
-          hint: 'Fast, Vite-native test runner',
-          value: 'vitest',
-        },
-        {
-          label: 'Jest',
-          hint: 'Widely adopted, great ecosystem',
-          value: 'jest',
-        },
-      ],
-    });
-    customizations.testFramework =
-      (unwrapPromptResponse(testFrameworkResponse) as NpmPackageCustomizations['testFramework']) ??
-      'none';
-
-    return customizations;
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+        { label: 'Vitest', hint: 'Fast, Vite-native test runner', value: 'vitest' },
+        { label: 'Jest', hint: 'Widely adopted, great ecosystem', value: 'jest' },
+      ]),
+    };
+  });
 }
 
 export async function promptExpoCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<ExpoCustomizations> = {}
 ): Promise<ExpoCustomizations> {
-  if (options.yes) {
-    return { template: 'default@sdk-55' };
-  }
-
-  try {
-    const templateResponse = await select({
-      message: 'Select Expo template:',
-      options: [
-        { label: 'Default', hint: 'Recommended Expo starter (SDK 55)', value: 'default@sdk-55' },
-        { label: 'Blank', hint: 'Minimal blank project', value: 'blank' },
-        { label: 'Tabs', hint: 'Tab navigation starter', value: 'tabs' },
-        { label: 'Bare minimum', hint: 'Bare React Native project', value: 'bare-minimum' },
-      ],
-    });
-
-    return {
-      template:
-        (unwrapPromptResponse(templateResponse) as ExpoCustomizations['template']) ??
-        'default@sdk-55',
-    };
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
-}
-
-export async function promptRemixCustomizations(
-  options: { yes?: boolean } = {}
-): Promise<RemixCustomizations> {
-  void options;
-  return { template: 'remix' };
+  return collectAnswers(options, { template: 'default' }, async (answers) => ({
+    template: await askSelect(answers.template, 'Select Expo template:', [
+      { label: 'Default', hint: 'Recommended Expo starter (latest SDK)', value: 'default' },
+      { label: 'Blank', hint: 'Minimal blank project', value: 'blank' },
+      { label: 'Tabs', hint: 'Tab navigation starter', value: 'tabs' },
+      { label: 'Bare minimum', hint: 'Bare React Native project', value: 'bare-minimum' },
+    ]),
+  }));
 }
 
 export async function promptFastifyCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<FastifyCustomizations> = {}
 ): Promise<FastifyCustomizations> {
-  if (options.yes) {
-    return { language: 'ts' };
-  }
-
-  try {
-    const languageResponse = await select({
-      message: 'Use TypeScript or JavaScript?',
-      options: [
-        { label: 'TypeScript', value: 'ts' },
-        { label: 'JavaScript', value: 'js' },
-      ],
-    });
-
-    return {
-      language:
-        (unwrapPromptResponse(languageResponse) as FastifyCustomizations['language']) ?? 'ts',
-    };
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+  return collectAnswers(options, { language: 'ts' }, async (answers) => ({
+    language: await askLanguage(answers.language),
+  }));
 }
 
 export async function promptTauriCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<TauriCustomizations> = {}
 ): Promise<TauriCustomizations> {
-  if (options.yes) {
-    return { template: 'react-ts' };
-  }
-
-  try {
-    const templateResponse = await select({
-      message: 'Select Tauri frontend template:',
-      options: [
-        { label: 'React + TypeScript', value: 'react-ts' },
-        { label: 'React', value: 'react' },
-        { label: 'Vue + TypeScript', value: 'vue-ts' },
-        { label: 'Vue', value: 'vue' },
-        { label: 'Svelte + TypeScript', value: 'svelte-ts' },
-        { label: 'Svelte', value: 'svelte' },
-        { label: 'Vanilla + TypeScript', value: 'vanilla-ts' },
-        { label: 'Vanilla', value: 'vanilla' },
-      ],
-    });
-
-    return {
-      template:
-        (unwrapPromptResponse(templateResponse) as TauriCustomizations['template']) ?? 'react-ts',
-    };
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+  return collectAnswers(options, { template: 'react-ts' }, async (answers) => ({
+    template: await askSelect(answers.template, 'Select Tauri frontend template:', [
+      { label: 'React + TypeScript', value: 'react-ts' },
+      { label: 'React', value: 'react' },
+      { label: 'Vue + TypeScript', value: 'vue-ts' },
+      { label: 'Vue', value: 'vue' },
+      { label: 'Svelte + TypeScript', value: 'svelte-ts' },
+      { label: 'Svelte', value: 'svelte' },
+      { label: 'Vanilla + TypeScript', value: 'vanilla-ts' },
+      { label: 'Vanilla', value: 'vanilla' },
+    ]),
+  }));
 }
 
 export async function promptT3Customizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<T3Answers> = {}
 ): Promise<T3Customizations> {
-  if (options.yes) {
-    return {
-      packages: ['tailwind', 'trpc', 'prisma'],
-      appRouter: true,
-    };
-  }
+  const defaults: T3Answers = {
+    appRouter: true,
+    trpc: true,
+    prisma: true,
+    tailwind: true,
+    nextAuth: false,
+  };
 
-  try {
-    const appRouterResponse = await confirm({
-      message: 'Use App Router?',
-      initialValue: true,
-    });
+  const { appRouter, ...packages } = await collectAnswers(options, defaults, async (answers) => ({
+    appRouter: await askConfirm(answers.appRouter, 'Use App Router?', true),
+    trpc: await askConfirm(answers.trpc, 'Add tRPC?', true),
+    prisma: await askConfirm(answers.prisma, 'Add Prisma?', true),
+    tailwind: await askConfirm(answers.tailwind, 'Add Tailwind CSS?', true),
+    nextAuth: await askConfirm(answers.nextAuth, 'Add NextAuth.js?', false),
+  }));
 
-    const trpcResponse = await confirm({
-      message: 'Add tRPC?',
-      initialValue: true,
-    });
-
-    const prismaResponse = await confirm({
-      message: 'Add Prisma?',
-      initialValue: true,
-    });
-
-    const tailwindResponse = await confirm({
-      message: 'Add Tailwind CSS?',
-      initialValue: true,
-    });
-
-    const nextAuthResponse = await confirm({
-      message: 'Add NextAuth.js?',
-      initialValue: false,
-    });
-
-    const packages: string[] = [];
-    if (unwrapPromptResponse(tailwindResponse)) packages.push('tailwind');
-    if (unwrapPromptResponse(trpcResponse)) packages.push('trpc');
-    if (unwrapPromptResponse(prismaResponse)) packages.push('prisma');
-    if (unwrapPromptResponse(nextAuthResponse)) packages.push('nextAuth');
-
-    return {
-      packages,
-      appRouter: unwrapPromptResponse(appRouterResponse) ?? true,
-    };
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+  return {
+    packages: (['tailwind', 'trpc', 'prisma', 'nextAuth'] as const).filter(
+      (name) => packages[name]
+    ),
+    appRouter,
+  };
 }
 
 export async function promptAngularCustomizations(
-  options: { yes?: boolean } = {}
+  options: PromptOptions<AngularCustomizations> = {}
 ): Promise<AngularCustomizations> {
-  if (options.yes) {
-    return {
-      style: 'css',
-      ssr: false,
-      routing: true,
-      zard: false,
-    };
-  }
+  const defaults: AngularCustomizations = { style: 'css', ssr: false, routing: true, zard: false };
 
-  try {
-    const styleResponse = await select({
-      message: 'Stylesheet format:',
-      options: [
-        { label: 'CSS', value: 'css' },
-        { label: 'SCSS', value: 'scss' },
-        { label: 'Less', value: 'less' },
-      ],
-    });
-
-    const ssrResponse = await confirm({
-      message: 'Enable server-side rendering (SSR)?',
-      initialValue: false,
-    });
-
-    const routingResponse = await confirm({
-      message: 'Add routing?',
-      initialValue: true,
-    });
-
-    const zardResponse = await confirm({
-      message: 'Add zard/ui?',
-      initialValue: false,
-    });
+  return collectAnswers(options, defaults, async (answers) => {
+    const style = await askSelect(answers.style, 'Stylesheet format:', [
+      { label: 'CSS', value: 'css' },
+      { label: 'SCSS', value: 'scss' },
+      { label: 'Less', value: 'less' },
+    ]);
 
     return {
-      style: (unwrapPromptResponse(styleResponse) as AngularCustomizations['style']) ?? 'css',
-      ssr: unwrapPromptResponse(ssrResponse) ?? false,
-      routing: unwrapPromptResponse(routingResponse) ?? true,
-      zard: unwrapPromptResponse(zardResponse) ?? false,
+      style,
+      ssr: await askConfirm(answers.ssr, 'Enable server-side rendering (SSR)?', false),
+      routing: await askConfirm(answers.routing, 'Add routing?', true),
+      zard: style === 'css' ? await askConfirm(answers.zard, 'Add zard/ui?', false) : false,
     };
-  } catch (error) {
-    if (isPromptCancelledError(error)) {
-      abortCustomizationPrompt(error);
-    }
-
-    throw error;
-  }
+  });
 }

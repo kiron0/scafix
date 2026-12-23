@@ -6,10 +6,9 @@ import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
 import {
-  cleanupFailedScaffold,
-  createMissingParentDirectories,
   installProjectDependencies,
   reconcileGeneratedPackageJsonName,
+  runScaffold,
 } from './shared/scaffold.js';
 import {
   assertSupportedStackOverrides,
@@ -62,6 +61,7 @@ export const tauriAdapter: StackAdapter = {
 
     const promptedCustomizations = await promptTauriCustomizations({
       yes: shouldAcceptPromptDefaults(options),
+      answers: { template: resolveTauriTemplateOverride(options.template) },
     });
     const customizations = {
       ...promptedCustomizations,
@@ -130,16 +130,11 @@ export const tauriAdapter: StackAdapter = {
 
     const projectPath = join(process.cwd(), directory);
     const { cmd, args } = pmCommands[packageManager] ?? pmCommands.npm;
-    let createdParentDirectories: string[] = [];
 
-    try {
-      createdParentDirectories = await createMissingParentDirectories(projectPath);
+    await runScaffold(projectPath, async () => {
       await exec(cmd, args, { cwd: process.cwd(), stdio: 'inherit' });
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
       await installProjectDependencies(projectPath, packageManager);
-    } catch (error) {
-      await cleanupFailedScaffold(projectPath, createdParentDirectories);
-      throw error;
-    }
+    });
   },
 };
