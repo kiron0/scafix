@@ -49,8 +49,12 @@ export const elysiaAdapter: StackAdapter = {
         cwd: process.cwd(),
         stdio: 'inherit',
       });
-      await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
-      await ensureProjectDependencies(projectPath, 'bun');
+      const isRenamed = await reconcileGeneratedPackageJsonName(
+        projectPath,
+        projectName,
+        directory
+      );
+      await ensureProjectDependencies(projectPath, 'bun', isRenamed);
     });
   },
 };

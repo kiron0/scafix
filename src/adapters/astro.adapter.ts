@@ -130,8 +130,12 @@ export const astroAdapter: StackAdapter = {
 
     await runScaffold(projectPath, async () => {
       await exec(cmd, args, { cwd: process.cwd(), stdio: 'inherit' });
-      await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
-      await ensureProjectDependencies(projectPath, packageManager);
+      const isRenamed = await reconcileGeneratedPackageJsonName(
+        projectPath,
+        projectName,
+        directory
+      );
+      await ensureProjectDependencies(projectPath, packageManager, isRenamed);
     });
   },
 };

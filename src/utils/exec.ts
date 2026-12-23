@@ -1,7 +1,7 @@
 import { execa } from 'execa';
 import { interruptSignal, throwIfInterrupted } from './interrupt.js';
 import { logger } from './logger.js';
-import { isPackageManager } from './package-manager.js';
+import { getYarnEnvironment, isPackageManager } from './package-manager.js';
 
 export interface ExecOptions {
   cwd?: string;
@@ -35,7 +35,7 @@ export async function exec(
       cwd,
       stdio,
       input,
-      env: { npm_config_yes: 'true', ...process.env, ...env },
+      env: { npm_config_yes: 'true', ...getYarnEnvironment(cwd), ...process.env, ...env },
       cancelSignal: interruptSignal,
     });
   } catch (error) {

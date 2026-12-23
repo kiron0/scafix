@@ -247,6 +247,27 @@ export function detectYarnFlavor(directory: string = process.cwd()): YarnFlavor 
   return detectYarnFlavorFromExecutable();
 }
 
+export function hasYarnLinker(directory: string): boolean {
+  if (process.env.YARN_NODE_LINKER) {
+    return true;
+  }
+
+  const configPath = join(directory, '.yarnrc.yml');
+  if (existsSync(configPath) && /^nodeLinker:/m.test(readFileSync(configPath, 'utf8'))) {
+    return true;
+  }
+
+  const parentDir = dirname(directory);
+  return parentDir !== directory && hasYarnLinker(parentDir);
+}
+
+export function getYarnEnvironment(directory: string): NodeJS.ProcessEnv {
+  return {
+    YARN_ENABLE_IMMUTABLE_INSTALLS: 'false',
+    ...(hasYarnLinker(directory) ? {} : { YARN_NODE_LINKER: 'node-modules' }),
+  };
+}
+
 function resolveYarnFlavor(options: PackageManagerCommandOptions = {}): YarnFlavor {
   return options.yarnFlavor ?? detectYarnFlavor(options.directory);
 }

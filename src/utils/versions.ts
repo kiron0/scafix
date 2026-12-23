@@ -8,17 +8,19 @@ interface Release {
   engines?: { node?: string };
   peerDependencies?: Record<string, string>;
   deprecated?: string;
+  time?: Record<string, string>;
 }
 
 const REGISTRY_TIMEOUT = 20_000;
+const MINIMUM_AGE = 7 * 24 * 60 * 60 * 1000;
 const READ_FIELDS = ['version', 'engines', 'peerDependencies', 'deprecated', '--json'];
 const FALLBACK_RANGES: Record<string, string> = { typescript: '~6.0.3' };
 const TYPESCRIPT_SIGNAL = 'typescript-eslint';
 const SHARED_HOSTS = ['typescript', 'eslint'];
 const SAME_MAJOR_AS: Record<string, string> = { '@eslint/js': 'eslint' };
 
-async function readReleases(spec: string): Promise<Release[]> {
-  const { stdout } = await execa('npm', ['view', spec, ...READ_FIELDS], {
+async function readReleases(spec: string, extraFields: string[] = []): Promise<Release[]> {
+  const { stdout } = await execa('npm', ['view', spec, ...extraFields, ...READ_FIELDS], {
     cancelSignal: interruptSignal,
     timeout: REGISTRY_TIMEOUT,
   });
@@ -39,15 +41,26 @@ function isUsable(release: Release, ranges: string[]): boolean {
   );
 }
 
+function isSettled(version: string, publishTimes: Record<string, string> = {}): boolean {
+  const publishedAt = publishTimes[version];
+  return !publishedAt || Date.now() - Date.parse(publishedAt) >= MINIMUM_AGE;
+}
+
 async function findRelease(name: string, ranges: string[]): Promise<Release> {
-  const [latest] = await readReleases(`${name}@latest`);
-  if (isUsable(latest, ranges)) {
+  const [latest] = await readReleases(`${name}@latest`, ['time']);
+  const latestFits = isUsable(latest, ranges);
+  if (latestFits && isSettled(latest.version, latest.time)) {
     return latest;
   }
 
   const usable = (await readReleases(`${name}@*`))
     .filter((release) => isUsable(release, ranges))
     .sort((a, b) => semver.rcompare(a.version, b.version));
+
+  const settled = usable.find(({ version }) => isSettled(version, latest.time));
+  if (settled) {
+    return settled;
+  }
 
   if (usable.length === 0) {
     throw new Error(`No release of ${name} fits ${ranges.join(' and ')} on this Node.js version`);

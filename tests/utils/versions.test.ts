@@ -74,6 +74,18 @@ describe('resolveInstallSpecs', () => {
     expect(await resolveInstallSpecs(['vitest'])).toEqual(['vitest@^4.1.12']);
   });
 
+  it('waits a week before it picks a brand new release', async () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    mockRegistry({
+      express: [
+        { version: '5.3.0' },
+        { version: '6.0.0', time: { '5.3.0': daysAgo(30), '6.0.0': daysAgo(1) } },
+      ],
+    });
+
+    expect(await resolveInstallSpecs(['express'])).toEqual(['express@^5.3.0']);
+  });
+
   it('still installs known good versions when the registry cannot be read', async () => {
     mocks.execa.mockRejectedValue(new Error('offline'));
 

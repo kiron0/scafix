@@ -1,9 +1,10 @@
-import { mkdir, readFile, rm, rmdir, writeFile } from 'fs/promises';
+import { appendFile, mkdir, readFile, rm, rmdir, writeFile } from 'fs/promises';
 import { dirname, join, relative, sep } from 'path';
 import { stripGeneratedGitDirectory } from '../../utils/git.js';
 import { patchJsonFile } from '../../utils/json.js';
 import { throwIfInterrupted, trackScaffold } from '../../utils/interrupt.js';
 import { logger } from '../../utils/logger.js';
+import { detectYarnFlavor, hasYarnLinker } from '../../utils/package-manager.js';
 import type { PackageManager } from '../../utils/package-manager.js';
 import { CliExitError, isCliExitError } from '../../utils/cli-error.js';
 import { exec } from '../../utils/exec.js';
@@ -16,7 +17,7 @@ export async function reconcileGeneratedPackageJsonName(
   projectPath: string,
   projectName: string,
   directory: string
-): Promise<void> {
+): Promise<boolean> {
   const packageJsonPath = join(projectPath, 'package.json');
   if (!pathExists(packageJsonPath)) {
     throw new Error('The upstream CLI finished without creating a project.');
@@ -28,12 +29,15 @@ export async function reconcileGeneratedPackageJsonName(
   };
   const preferredName = getPreferredPackageJsonName(projectName, directory);
 
-  if (packageJson.name !== preferredName) {
+  const isRenamed = packageJson.name !== preferredName;
+  if (isRenamed) {
     packageJson.name = preferredName;
     await writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`);
   }
 
   await stripGeneratedGitDirectory(projectPath);
+
+  return isRenamed;
 }
 
 async function createMissingParentDirectories(
@@ -96,6 +100,35 @@ const LOCKFILES: Record<PackageManager, string[]> = {
   bun: ['bun.lock', 'bun.lockb'],
 };
 
+function usesModernYarn(projectPath: string, packageManager: PackageManager): boolean {
+  return packageManager === 'yarn' && detectYarnFlavor(projectPath) === 'berry';
+}
+
+async function isOwnYarnProject(projectPath: string): Promise<boolean> {
+  try {
+    await exec('yarn', ['workspaces', 'list'], { cwd: projectPath, stdio: 'ignore' });
+    return true;
+  } catch {
+    throwIfInterrupted();
+    return false;
+  }
+}
+
+async function configureYarn(projectPath: string, packageManager: PackageManager): Promise<void> {
+  if (!usesModernYarn(projectPath, packageManager)) {
+    return;
+  }
+
+  if (!hasYarnLinker(projectPath)) {
+    await appendFile(join(projectPath, '.yarnrc.yml'), 'nodeLinker: node-modules\n');
+  }
+
+  const lockfilePath = join(projectPath, 'yarn.lock');
+  if (!pathExists(lockfilePath) && !(await isOwnYarnProject(projectPath))) {
+    await writeFile(lockfilePath, '');
+  }
+}
+
 async function adoptPackageManager(
   projectPath: string,
   packageManager: PackageManager
@@ -123,6 +156,7 @@ export async function installProjectDependencies(
   packageManager: PackageManager
 ): Promise<void> {
   await adoptPackageManager(projectPath, packageManager);
+  await configureYarn(projectPath, packageManager);
   await exec(packageManager, ['install'], {
     cwd: projectPath,
     stdio: 'inherit',
@@ -131,10 +165,14 @@ export async function installProjectDependencies(
 
 export async function ensureProjectDependencies(
   projectPath: string,
-  packageManager: PackageManager
+  packageManager: PackageManager,
+  isRenamed = false
 ): Promise<void> {
+  await configureYarn(projectPath, packageManager);
+
   const installedPaths = ['node_modules', '.pnp.cjs'];
-  if (installedPaths.some((path) => pathExists(join(projectPath, path)))) {
+  const isInstalled = installedPaths.some((path) => pathExists(join(projectPath, path)));
+  if (isInstalled && !isRenamed && !usesModernYarn(projectPath, packageManager)) {
     return;
   }
 
@@ -184,6 +222,7 @@ export async function installTemplatePackages(
       failed: 'Failed to install dependencies',
     },
     async () => {
+      await configureYarn(projectPath, packageManager);
       const { dependencies = [], devDependencies } = packages;
       const specs = await resolveInstallSpecs([...dependencies, ...devDependencies]);
       await addPackages(projectPath, packageManager, specs.slice(0, dependencies.length));

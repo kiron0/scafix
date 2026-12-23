@@ -105,4 +105,17 @@ describe('shared scaffold helpers', () => {
 
     expect(mocks.exec).not.toHaveBeenCalled();
   });
+
+  it('refreshes the lockfile when the project was renamed after its install', async () => {
+    const projectPath = await mkdtemp(join(tmpdir(), 'scafix-shared-scaffold-'));
+    tempDirs.push(projectPath);
+    mocks.exec.mockClear();
+    await mkdir(join(projectPath, 'node_modules'));
+    await writeFile(join(projectPath, 'package.json'), '{"name":"template"}');
+
+    const isRenamed = await reconcileGeneratedPackageJsonName(projectPath, 'web', 'web');
+    await ensureProjectDependencies(projectPath, 'npm', isRenamed);
+
+    expect(mocks.exec).toHaveBeenCalledWith('npm', ['install'], expect.anything());
+  });
 });

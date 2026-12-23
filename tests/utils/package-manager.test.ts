@@ -13,6 +13,7 @@ import {
   getInstallCommand,
   getPublishCommand,
   getRunCommand,
+  getYarnEnvironment,
   isPackageManager,
   resolvePackageManagerOption,
 } from '../../src/utils/package-manager.js';
@@ -287,5 +288,25 @@ describe('package manager validation', () => {
     expect(isPackageManager('pip')).toBe(false);
     expect(resolvePackageManagerOption('pip')).toBeNull();
     expect(resolvePackageManagerOption(undefined)).toBeNull();
+  });
+});
+
+describe('getYarnEnvironment', () => {
+  it('uses node_modules by default, because most frameworks do not support Plug and Play', () => {
+    vi.stubEnv('YARN_NODE_LINKER', undefined);
+
+    expect(getYarnEnvironment(tempDir)).toEqual({
+      YARN_ENABLE_IMMUTABLE_INSTALLS: 'false',
+      YARN_NODE_LINKER: 'node-modules',
+    });
+  });
+
+  it('respects a linker chosen in a parent folder', async () => {
+    vi.stubEnv('YARN_NODE_LINKER', undefined);
+    const projectPath = join(tempDir, 'apps', 'web');
+    await mkdir(projectPath, { recursive: true });
+    await writeFile(join(tempDir, '.yarnrc.yml'), 'nodeLinker: pnpm\n');
+
+    expect(getYarnEnvironment(projectPath)).not.toHaveProperty('YARN_NODE_LINKER');
   });
 });
