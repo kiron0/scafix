@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "ci": "npm run lint && npm run typecheck && npm test",
     "prepublishOnly": "npm run lint && npm run typecheck && npm run test && npm run build",
     "test:smoke": "node scripts/run-network-smoke.ts",
     "test:smoke:quick": "node scripts/run-network-smoke.ts --profile quick --package-managers npm"
