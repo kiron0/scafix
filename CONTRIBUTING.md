@@ -25,7 +25,7 @@ npm run typecheck     # TypeScript type checking
 3. Register the adapter in `src/adapters/index.ts`.
 4. Add unit tests in `tests/adapters/<stack>.adapter.test.ts`.
 5. Update the registry test count in `tests/adapters/registry.test.ts`.
-6. Add a card entry in `docs/components/stacks-section.tsx`.
+6. Add a page for the stack in the [docs repository](https://github.com/kiron0/scafix-docs).
 
 ## Code Style
 

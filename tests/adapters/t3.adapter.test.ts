@@ -23,7 +23,7 @@ vi.mock('../../src/prompts/customizations.js', () => ({
 
 import { t3Adapter } from '../../src/adapters/t3.adapter.js';
 
-describe.sequential('t3Adapter', () => {
+describe('t3Adapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -92,11 +92,7 @@ describe.sequential('t3Adapter', () => {
 
     expect(mocks.exec).toHaveBeenCalledWith(
       'npx',
-      expect.arrayContaining([
-        'create-t3-app@latest',
-        'demo-t3-git',
-        '--noGit',
-      ]),
+      expect.arrayContaining(['create-t3-app@latest', 'demo-t3-git', '--noGit']),
       expect.objectContaining({ cwd: tempDir, stdio: 'inherit' })
     );
   });
@@ -113,5 +109,27 @@ describe.sequential('t3Adapter', () => {
     ).rejects.toThrow('t3 failed');
 
     await expect(access(join(tempDir, 'apps'))).rejects.toThrow();
+  });
+
+  it('creates the Prisma database so the first page works', async () => {
+    mocks.exec.mockImplementation(
+      async (_command: string, args: string[], options: { cwd?: string }) => {
+        if (options?.cwd !== tempDir) return;
+        const projectPath = join(tempDir, args[2]);
+        await mkdir(projectPath, { recursive: true });
+        await writeFile(
+          join(projectPath, 'package.json'),
+          JSON.stringify({ name: 'demo', scripts: { 'db:push': 'prisma db push' } })
+        );
+      }
+    );
+
+    await t3Adapter.create({ packageManager: 'pnpm', projectName: 'demo-t3-db', yes: true });
+
+    expect(mocks.exec).toHaveBeenLastCalledWith(
+      'pnpm',
+      ['run', 'db:push'],
+      expect.objectContaining({ cwd: join(tempDir, 'demo-t3-db') })
+    );
   });
 });

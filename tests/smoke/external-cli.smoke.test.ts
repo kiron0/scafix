@@ -12,7 +12,12 @@ import { sveltekitAdapter } from '../../src/adapters/sveltekit.adapter.js';
 import { viteReactAdapter } from '../../src/adapters/vite.adapter.js';
 import type { PackageManager } from '../../src/utils/package-manager.js';
 import { useEphemeralPackageManagerCache } from './utils/package-manager-cache.js';
-import { getFullSmokeMatrix, getQuickSmokeRepresentatives } from './utils/profile.js';
+import {
+  REMOVE_OPTIONS,
+  SMOKE_TIMEOUT,
+  getFullSmokeMatrix,
+  getQuickSmokeRepresentatives,
+} from './utils/profile.js';
 import { runGeneratedCommand } from '../utils/scaffold.js';
 
 const describeIf = process.env.SCAFIX_RUN_NETWORK_SMOKE === '1' ? describe : describe.skip;
@@ -49,7 +54,7 @@ function getScriptCommand(packageManager: PackageManager, script: string): [stri
   return [packageManager, ['run', script]];
 }
 
-describeIf.sequential('external CLI smoke', () => {
+describeIf('external CLI smoke', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -60,7 +65,7 @@ describeIf.sequential('external CLI smoke', () => {
 
   afterEach(async () => {
     cwdSpy.mockRestore();
-    await rm(tempDir, { force: true, recursive: true });
+    await rm(tempDir, REMOVE_OPTIONS);
   });
 
   it.each(quickPackageManagers)(
@@ -86,7 +91,7 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, 'dist', 'main.js'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -113,7 +118,7 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, 'dist', 'main.js'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -137,7 +142,7 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, 'dist', 'main.js'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -164,7 +169,7 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, 'dist', 'index.js'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -188,7 +193,7 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, 'dist', 'index.js'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -219,7 +224,7 @@ describeIf.sequential('external CLI smoke', () => {
       const [buildCommand, buildArgs] = getScriptCommand(packageManager, 'build');
       runGeneratedCommand(projectPath, buildCommand, buildArgs);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -243,7 +248,7 @@ describeIf.sequential('external CLI smoke', () => {
       const [buildCommand, buildArgs] = getScriptCommand(packageManager, 'build');
       runGeneratedCommand(projectPath, buildCommand, buildArgs);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -272,7 +277,7 @@ describeIf.sequential('external CLI smoke', () => {
         access(join(projectPath, '.output', 'server', 'index.mjs'))
       ).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -298,7 +303,7 @@ describeIf.sequential('external CLI smoke', () => {
         access(join(projectPath, '.output', 'server', 'index.mjs'))
       ).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -327,7 +332,7 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, 'dist', 'index.html'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -351,7 +356,7 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, 'dist', 'index.html'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -382,7 +387,7 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, 'dist', 'index.html'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -408,7 +413,7 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, 'dist', 'index.html'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -437,8 +442,10 @@ describeIf.sequential('external CLI smoke', () => {
       expect(packageJson.name).toBe(projectName);
       expect(packageJson.scripts?.build).toBeTruthy();
 
-      const tsconfigApp = JSON.parse(await readFile(join(projectPath, 'tsconfig.app.json'), 'utf8'));
-      expect(tsconfigApp.compilerOptions?.baseUrl).toBe('.');
+      const tsconfigApp = JSON.parse(
+        await readFile(join(projectPath, 'tsconfig.app.json'), 'utf8')
+      );
+      expect(tsconfigApp.compilerOptions?.baseUrl).toBeUndefined();
       expect(tsconfigApp.compilerOptions?.paths?.['@/*']).toEqual(['./src/*']);
 
       const [buildCommand, buildArgs] = getScriptCommand(packageManager, 'build');
@@ -446,7 +453,7 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, 'dist', 'index.html'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -480,7 +487,7 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, '.next', 'BUILD_ID'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -510,6 +517,6 @@ describeIf.sequential('external CLI smoke', () => {
 
       await expect(access(join(projectPath, '.next', 'BUILD_ID'))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 });

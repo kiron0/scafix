@@ -1,83 +1,27 @@
 import { execFileSync } from 'child_process';
-import { existsSync, symlinkSync } from 'fs';
-import { dirname, join } from 'path';
-import { fileURLToPath } from 'url';
+import { toPlatformCommand } from './command.js';
 
-const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const eslintCliPath = join(packageRoot, 'node_modules', 'eslint', 'bin', 'eslint.js');
-const sharedNodeModulesPath = join(packageRoot, 'node_modules');
-const windowsShell = process.env.ComSpec ?? 'cmd.exe';
-
-function execNpmSync(args: string[], options: Parameters<typeof execFileSync>[2]): string {
-  if (process.platform === 'win32') {
-    return execFileSync(windowsShell, ['/d', '/s', '/c', 'npm', ...args], options);
-  }
-
-  return execFileSync('npm', args, options);
+export interface PackSummary {
+  filename: string;
+  files?: Array<{ path: string }>;
 }
 
-function ensureNodeModulesLink(projectPath: string): void {
-  const projectNodeModulesPath = join(projectPath, 'node_modules');
-  if (!existsSync(projectNodeModulesPath)) {
-    symlinkSync(
-      sharedNodeModulesPath,
-      projectNodeModulesPath,
-      process.platform === 'win32' ? 'junction' : 'dir'
-    );
-  }
-}
-
-export function runGeneratedLint(projectPath: string, pattern: string): void {
-  ensureNodeModulesLink(projectPath);
-
-  try {
-    execFileSync(
-      process.execPath,
-      [eslintCliPath, pattern, '--resolve-plugins-relative-to', packageRoot],
-      {
-        cwd: projectPath,
-        encoding: 'utf8',
-        stdio: 'pipe',
-      }
-    );
-  } catch (error) {
-    const lintError = error as Error & {
-      code?: number | string;
-      status?: number | null;
-      signal?: string | null;
-      stderr?: string | Buffer;
-      stdout?: string | Buffer;
-      output?: Array<string | Buffer | null>;
-    };
-    throw new Error(
-      JSON.stringify(
-        {
-          code: lintError.code,
-          status: lintError.status,
-          signal: lintError.signal,
-          stderr: lintError.stderr?.toString(),
-          stdout: lintError.stdout?.toString(),
-          output: lintError.output?.map((value) => (value == null ? null : value.toString())),
-        },
-        null,
-        2
-      )
-    );
-  }
+export function parsePackSummary(packOutput: string): PackSummary {
+  const [summary] = Object.values(JSON.parse(packOutput) as Record<string, PackSummary>);
+  return summary;
 }
 
 export function getPackedFileNames(projectPath: string, cachePath: string): string[] {
-  const packOutput = execNpmSync(['pack', '--dry-run', '--json', '--cache', cachePath], {
-    cwd: projectPath,
-    encoding: 'utf8',
-    stdio: 'pipe',
-  });
+  const packOutput = execFileSync(
+    ...toPlatformCommand('npm', ['pack', '--dry-run', '--json', '--cache', cachePath]),
+    {
+      cwd: projectPath,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    }
+  );
 
-  const [packSummary] = JSON.parse(packOutput) as Array<{
-    files?: Array<{ path: string }>;
-  }>;
-
-  return (packSummary?.files ?? []).map((file) => file.path);
+  return (parsePackSummary(packOutput).files ?? []).map((file) => file.path);
 }
 
 export function runGeneratedCommand(
@@ -87,7 +31,7 @@ export function runGeneratedCommand(
   extraEnv: NodeJS.ProcessEnv = {}
 ): string {
   try {
-    return execFileSync(command, args, {
+    return execFileSync(...toPlatformCommand(command, args), {
       cwd: projectPath,
       encoding: 'utf8',
       env: {
@@ -119,7 +63,8 @@ export function runGeneratedCommand(
         },
         null,
         2
-      )
+      ),
+      { cause: error }
     );
   }
 }

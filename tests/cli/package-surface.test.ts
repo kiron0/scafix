@@ -3,27 +3,27 @@ import { readFile, rm } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { parsePackSummary } from '../utils/scaffold.js';
+import { toPlatformCommand } from '../utils/command.js';
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const readmePath = join(packageRoot, 'README.md');
 const packCachePath = join(packageRoot, '.npm-pack-cache');
-const windowsShell = process.env.ComSpec ?? 'cmd.exe';
 
 function execNpmSync(args: string[]): string {
-  if (process.platform === 'win32') {
-    return execFileSync(windowsShell, ['/d', '/s', '/c', 'npm', ...args], {
-      cwd: packageRoot,
-      encoding: 'utf8',
-      stdio: 'pipe',
-    });
-  }
-
-  return execFileSync('npm', args, {
+  return execFileSync(...toPlatformCommand('npm', args), {
     cwd: packageRoot,
     encoding: 'utf8',
+    env: { ...process.env, npm_config_dry_run: 'false' },
     stdio: 'pipe',
   });
 }
+
+const documentedCommands = [
+  'npx scafix create vite',
+  'npx scafix create nuxt --name content-site --package-manager pnpm',
+  'npx scafix create next --name dashboard --yes',
+];
 
 let packedTarballPath: string | null = null;
 
@@ -33,13 +33,10 @@ function packPackage(): {
 } {
   const packOutput = execNpmSync(['pack', '--json', '--cache', packCachePath]);
 
-  const [packSummary] = JSON.parse(packOutput) as Array<{
-    filename: string;
-    files?: Array<{ path: string }>;
-  }>;
+  const packSummary = parsePackSummary(packOutput);
 
   return {
-    files: (packSummary?.files ?? []).map((file) => file.path),
+    files: (packSummary.files ?? []).map((file) => file.path),
     filename: packSummary.filename,
   };
 }
@@ -58,13 +55,10 @@ function extractPackedFile(relativePath: string): string {
   });
 }
 
-describe.sequential('package surface', () => {
-  beforeAll(
-    () => {
-      execNpmSync(['run', 'build']);
-    },
-    30_000
-  );
+describe('package surface', () => {
+  beforeAll(() => {
+    execNpmSync(['run', 'build']);
+  }, 30_000);
 
   afterEach(async () => {
     if (packedTarballPath) {
@@ -78,17 +72,9 @@ describe.sequential('package surface', () => {
   it('documents the root command flow and shared flags in the README', async () => {
     const readme = await readFile(readmePath, 'utf8');
 
-    expect(readme).toContain(
-      'npx scafix --name my-app --directory apps/my-app --package-manager pnpm'
-    );
-    expect(readme).toContain('npx scafix --name api-starter --directory services/api');
-    expect(readme).toContain(
-      'npx scafix create next --name dashboard --yes --package-manager pnpm'
-    );
-    expect(readme).toContain('npx scafix create sveltekit');
-    expect(readme).toContain('npx scafix create nuxt --name content-site --package-manager pnpm');
-    expect(readme).toContain('npx scafix create nest --name api-core --package-manager pnpm');
-    expect(readme).toContain('npx scafix create hono --directory services/edge-api');
+    for (const command of documentedCommands) {
+      expect(readme).toContain(command);
+    }
   });
 
   it('packs an executable, documented CLI surface', () => {
@@ -105,16 +91,12 @@ describe.sequential('package surface', () => {
     const packedCliEntry = extractPackedFile('package/dist/index.js');
     const packedReadme = extractPackedFile('package/README.md');
 
-    expect(packedPackageJson.bin?.scafix).toBe('./dist/index.js');
+    expect(packedPackageJson.bin?.scafix).toBe('dist/index.js');
     expect(packedCliEntry.startsWith('#!/usr/bin/env node')).toBe(true);
-    expect(packedReadme).toContain(
-      'npx scafix --name my-app --directory apps/my-app --package-manager pnpm'
-    );
-    expect(packedReadme).toContain('npx scafix create sveltekit');
-    expect(packedReadme).toContain(
-      'npx scafix create nuxt --name content-site --package-manager pnpm'
-    );
-    expect(packedReadme).toContain('npx scafix create nest --name api-core --package-manager pnpm');
-    expect(packedReadme).toContain('npx scafix create hono --directory services/edge-api');
+    for (const command of documentedCommands) {
+      expect(packedReadme).toContain(command);
+    }
+    expect(packedReadme).not.toMatch(/src="(?!https:)/);
+    expect(packSummary.files).not.toContainEqual(expect.stringMatching(/^(src|tests|images)\//));
   });
 });

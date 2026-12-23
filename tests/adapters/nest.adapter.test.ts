@@ -29,7 +29,7 @@ vi.mock('../../src/prompts/customizations.js', () => ({
 
 import { nestAdapter } from '../../src/adapters/nest.adapter.js';
 
-describe.sequential('nestAdapter', () => {
+describe('nestAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

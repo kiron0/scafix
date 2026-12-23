@@ -5,5 +5,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['tests/smoke/**/*.test.ts'],
+    fileParallelism: process.platform !== 'win32',
+    hookTimeout: 120_000,
   },
 });

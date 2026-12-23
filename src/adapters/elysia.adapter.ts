@@ -5,9 +5,9 @@ import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
 import {
-  cleanupFailedScaffold,
-  createMissingParentDirectories,
+  ensureProjectDependencies,
   reconcileGeneratedPackageJsonName,
+  runScaffold,
 } from './shared/scaffold.js';
 import { assertSupportedStackOverrides } from './shared/prompting.js';
 
@@ -43,18 +43,18 @@ export const elysiaAdapter: StackAdapter = {
     logger.info('');
 
     const projectPath = join(process.cwd(), directory);
-    let createdParentDirectories: string[] = [];
 
-    try {
-      createdParentDirectories = await createMissingParentDirectories(projectPath);
+    await runScaffold(projectPath, async () => {
       await exec('bun', ['create', 'elysia', directory], {
         cwd: process.cwd(),
         stdio: 'inherit',
       });
-      await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
-    } catch (error) {
-      await cleanupFailedScaffold(projectPath, createdParentDirectories);
-      throw error;
-    }
+      const isRenamed = await reconcileGeneratedPackageJsonName(
+        projectPath,
+        projectName,
+        directory
+      );
+      await ensureProjectDependencies(projectPath, 'bun', isRenamed);
+    });
   },
 };

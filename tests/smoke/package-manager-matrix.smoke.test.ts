@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { npmPackageAdapter } from '../../src/adapters/npm.adapter.js';
 import { detectPackageManager } from '../../src/utils/package-manager.js';
 import { useEphemeralPackageManagerCache } from './utils/package-manager-cache.js';
-import { getFullSmokeMatrix, getQuickSmokeRepresentatives } from './utils/profile.js';
+import {
+  REMOVE_OPTIONS,
+  SMOKE_TIMEOUT,
+  getFullSmokeMatrix,
+  getQuickSmokeRepresentatives,
+} from './utils/profile.js';
 import { runGeneratedCommand } from '../utils/scaffold.js';
 
 const describeIf = process.env.SCAFIX_RUN_NETWORK_SMOKE === '1' ? describe : describe.skip;
@@ -43,7 +48,7 @@ const quickPackageManagers = getQuickSmokeRepresentatives(
 );
 const fullPackageManagers = getFullSmokeMatrix(packageManagers);
 
-describeIf.sequential('package manager install smoke', () => {
+describeIf('package manager install smoke', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -54,7 +59,7 @@ describeIf.sequential('package manager install smoke', () => {
 
   afterEach(async () => {
     cwdSpy.mockRestore();
-    await rm(tempDir, { force: true, recursive: true });
+    await rm(tempDir, REMOVE_OPTIONS);
   });
 
   it.each(quickPackageManagers)(
@@ -87,7 +92,7 @@ describeIf.sequential('package manager install smoke', () => {
 
       expect(foundLockfile).toBe(true);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullPackageManagers)(
@@ -120,7 +125,7 @@ describeIf.sequential('package manager install smoke', () => {
 
       expect(foundLockfile).toBe(true);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 });
 
@@ -160,7 +165,7 @@ const quickNpmPackageBuildVariants = getQuickSmokeRepresentatives(
 );
 const fullNpmPackageBuildVariants = getFullSmokeMatrix(npmPackageBuildVariants);
 
-describeIf.sequential('npm package build variant smoke', () => {
+describeIf('npm package build variant smoke', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -171,7 +176,7 @@ describeIf.sequential('npm package build variant smoke', () => {
 
   afterEach(async () => {
     cwdSpy.mockRestore();
-    await rm(tempDir, { force: true, recursive: true });
+    await rm(tempDir, REMOVE_OPTIONS);
   });
 
   it.each(quickNpmPackageBuildVariants)(
@@ -197,7 +202,7 @@ describeIf.sequential('npm package build variant smoke', () => {
 
       await expect(access(join(projectPath, expectedEntry))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   it.each(fullNpmPackageBuildVariants)(
@@ -223,6 +228,6 @@ describeIf.sequential('npm package build variant smoke', () => {
 
       await expect(access(join(projectPath, expectedEntry))).resolves.toBeUndefined();
     },
-    300000
+    SMOKE_TIMEOUT
   );
 });

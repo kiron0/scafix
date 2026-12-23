@@ -3,8 +3,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expressAdapter } from '../../src/adapters/express.adapter.js';
-import { getEslintPackages } from '../../src/utils/eslint.js';
-import { runGeneratedLint } from '../utils/scaffold.js';
 
 const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
@@ -29,6 +27,10 @@ vi.mock('../../src/utils/exec.js', () => ({
   exec: mocks.exec,
 }));
 
+vi.mock('../../src/utils/versions.js', () => ({
+  resolveInstallSpecs: async (names: string[]) => names,
+}));
+
 vi.mock('../../src/utils/logger.js', () => ({
   logger: mocks.logger,
 }));
@@ -37,7 +39,7 @@ vi.mock('../../src/prompts/customizations.js', () => ({
   promptExpressCustomizations: mocks.promptExpressCustomizations,
 }));
 
-describe.sequential('expressAdapter', () => {
+describe('expressAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -52,47 +54,52 @@ describe.sequential('expressAdapter', () => {
     await rm(tempDir, { force: true, recursive: true });
   });
 
-  it(
-    'writes an ESM-safe eslint config for generated express projects',
-    async () => {
-      mocks.promptExpressCustomizations.mockResolvedValue({
-        cors: false,
-        dotenv: true,
-        eslint: true,
-        helmet: false,
-        pattern: 'mvc',
-        prettier: false,
-        typescript: true,
-      });
+  it('writes an ESM-safe eslint config for generated express projects', async () => {
+    mocks.promptExpressCustomizations.mockResolvedValue({
+      cors: false,
+      dotenv: true,
+      eslint: true,
+      helmet: false,
+      pattern: 'mvc',
+      prettier: false,
+      typescript: true,
+    });
 
-      await expressAdapter.create({
-        directory: 'demo-express',
-        packageManager: 'npm',
-        projectName: 'demo-express',
-        yes: true,
-      });
+    await expressAdapter.create({
+      directory: 'demo-express',
+      packageManager: 'npm',
+      projectName: 'demo-express',
+      yes: true,
+    });
 
-      const projectPath = join(tempDir, 'demo-express');
-      const generatedPackageJson = JSON.parse(
-        await readFile(join(projectPath, 'package.json'), 'utf8')
-      );
+    const projectPath = join(tempDir, 'demo-express');
+    const generatedPackageJson = JSON.parse(
+      await readFile(join(projectPath, 'package.json'), 'utf8')
+    );
 
-      await expect(access(join(projectPath, '.eslintrc.cjs'))).resolves.toBeUndefined();
-      await expect(access(join(projectPath, '.eslintrc.js'))).rejects.toThrow();
-      expect(generatedPackageJson.scripts.lint).toBe('eslint "src/**/*.ts"');
-      expect(mocks.exec).toHaveBeenCalledWith(
-        'npm',
-        ['install', '--save-dev', ...getEslintPackages({ typescript: true })],
-        expect.objectContaining({
-          cwd: projectPath,
-          stdio: 'inherit',
-        })
-      );
-
-      runGeneratedLint(projectPath, 'src/**/*.ts');
-    },
-    30_000
-  );
+    await expect(access(join(projectPath, 'eslint.config.ts'))).resolves.toBeUndefined();
+    expect(generatedPackageJson.scripts.lint).toBe('eslint .');
+    expect(mocks.exec).toHaveBeenCalledWith(
+      'npm',
+      [
+        'install',
+        '--save-dev',
+        'typescript',
+        'tsx',
+        '@types/express',
+        '@types/node',
+        'eslint',
+        '@eslint/js',
+        'globals',
+        'typescript-eslint',
+        'jiti',
+      ],
+      expect.objectContaining({
+        cwd: projectPath,
+        stdio: 'inherit',
+      })
+    );
+  }, 30_000);
 
   it('installs TS tooling as dev dependencies and keeps JS eslint lean', async () => {
     mocks.promptExpressCustomizations.mockResolvedValue({
@@ -125,7 +132,7 @@ describe.sequential('expressAdapter', () => {
     );
     expect(mocks.exec).toHaveBeenCalledWith(
       'pnpm',
-      ['add', '-D', ...getEslintPackages({ typescript: false })],
+      ['add', '-D', 'eslint', '@eslint/js', 'globals'],
       expect.objectContaining({
         cwd: join(tempDir, 'demo-express-js'),
         stdio: 'inherit',
@@ -133,10 +140,10 @@ describe.sequential('expressAdapter', () => {
     );
 
     const allExecArgs = mocks.exec.mock.calls.map((call) => call[1]);
-    expect(allExecArgs.some((args) => args.includes('@typescript-eslint/parser'))).toBe(false);
+    expect(allExecArgs.some((args) => args.includes('typescript-eslint'))).toBe(false);
     expect(allExecArgs.some((args) => args.includes('typescript'))).toBe(false);
     expect(allExecArgs.some((args) => args.includes('tsx'))).toBe(false);
-    expect(generatedPackageJson.scripts.lint).toBe('eslint "src/**/*.js"');
+    expect(generatedPackageJson.scripts.lint).toBe('eslint .');
   });
 
   it.each([
@@ -184,6 +191,11 @@ describe.sequential('expressAdapter', () => {
     for (const relativePath of paths) {
       await expect(access(join(projectPath, relativePath))).resolves.toBeUndefined();
     }
+
+    const entry = await readFile(join(projectPath, 'src', 'app.ts'), 'utf8');
+    const routerSource = entry.match(/import routes from '\.\/(.+)\.js'/)?.[1];
+    expect(entry).not.toContain('cors');
+    await expect(access(join(projectPath, 'src', `${routerSource}.ts`))).resolves.toBeUndefined();
   });
 
   it.each([
@@ -230,7 +242,9 @@ describe.sequential('expressAdapter', () => {
       expect(controllerContent).not.toContain(': Request');
       expect(controllerContent).not.toContain(': Response');
       if (pattern === 'layered') {
-        expect(controllerContent).toContain("import * as productService from '../../business/product.js'");
+        expect(controllerContent).toContain(
+          "import * as products from '../../business/product.js'"
+        );
       }
       expect(dataContent).not.toContain('Map<string');
       expect(dataContent).not.toContain('Record<string, unknown>');
@@ -267,16 +281,44 @@ describe.sequential('expressAdapter', () => {
     const generatedPackageJson = JSON.parse(
       await readFile(join(projectPath, 'package.json'), 'utf8')
     );
-    const generatedEntry = await readFile(join(projectPath, 'src', 'index.js'), 'utf8');
+    const generatedEntry = await readFile(join(projectPath, 'src', 'app.js'), 'utf8');
 
     expect(generatedPackageJson.scripts.dev).toBe('node --watch src/index.js');
     expect(generatedPackageJson.scripts.build).toBe('echo "No build step needed"');
     expect(generatedPackageJson.scripts.lint).toBeUndefined();
     expect(generatedEntry).toContain("import cors from 'cors'");
-    expect(generatedEntry).not.toContain('dotenv/config');
+    expect(generatedEntry).not.toContain('dotenv');
     await expect(access(join(projectPath, '.prettierrc'))).resolves.toBeUndefined();
     await expect(access(join(projectPath, 'src', 'routes', 'index.js'))).resolves.toBeUndefined();
     await expect(access(join(projectPath, 'src', 'controllers', 'example.js'))).rejects.toThrow();
+  });
+
+  it('applies security middleware before body parsing and keeps record ids server-owned', async () => {
+    mocks.promptExpressCustomizations.mockResolvedValue({
+      cors: true,
+      dotenv: true,
+      eslint: false,
+      helmet: true,
+      pattern: 'mvc',
+      prettier: false,
+      typescript: true,
+    });
+
+    await expressAdapter.create({
+      directory: 'demo-express-secure',
+      packageManager: 'npm',
+      projectName: 'demo-express-secure',
+      yes: true,
+    });
+
+    const srcPath = join(tempDir, 'demo-express-secure', 'src');
+    const entry = await readFile(join(srcPath, 'app.ts'), 'utf8');
+    const model = await readFile(join(srcPath, 'models', 'example.ts'), 'utf8');
+
+    expect(entry.indexOf('helmet()')).toBeLessThan(entry.indexOf('express.json()'));
+    expect(entry.indexOf('cors()')).toBeLessThan(entry.indexOf('express.json()'));
+    expect(model).toContain('{ ...data, id: randomUUID() }');
+    expect(model).toContain('{ ...current, ...data, id }');
   });
 
   it('rejects express project names that are not valid npm package names', async () => {

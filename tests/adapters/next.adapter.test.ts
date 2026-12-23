@@ -43,7 +43,7 @@ function setStdinTty(value: boolean): void {
   });
 }
 
-describe.sequential('nextAdapter', () => {
+describe('nextAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -96,9 +96,9 @@ describe.sequential('nextAdapter', () => {
       yes: true,
     });
 
-    expect(mocks.promptNextCustomizations).toHaveBeenCalledWith({
-      yes: true,
-    });
+    expect(mocks.promptNextCustomizations).toHaveBeenCalledWith(
+      expect.objectContaining({ yes: true })
+    );
     expect(mocks.exec).toHaveBeenCalledWith(
       'pnpm',
       [
@@ -179,14 +179,12 @@ describe.sequential('nextAdapter', () => {
         stdio: 'pipe',
       })
     );
-    expect(mocks.exec).toHaveBeenCalledWith(
+    expect(mocks.exec).not.toHaveBeenCalledWith(
       'npx',
-      ['--yes', 'shadcn@latest', 'init', '--defaults', '--yes', '--template', 'next', '--cwd', projectPath],
-      expect.objectContaining({
-        cwd: projectPath,
-        stdio: 'inherit',
-      })
+      expect.arrayContaining(['shadcn@latest']),
+      expect.anything()
     );
+    expect(mocks.logger.warn).toHaveBeenCalledWith(expect.stringContaining('needs Tailwind CSS'));
   });
 
   it('falls back to non-interactive defaults when stdin is not a TTY', async () => {
@@ -197,9 +195,9 @@ describe.sequential('nextAdapter', () => {
       projectName: 'demo-next-non-tty',
     });
 
-    expect(mocks.promptNextCustomizations).toHaveBeenCalledWith({
-      yes: true,
-    });
+    expect(mocks.promptNextCustomizations).toHaveBeenCalledWith(
+      expect.objectContaining({ yes: true })
+    );
     expect(mocks.exec).toHaveBeenCalledWith(
       'npx',
       [

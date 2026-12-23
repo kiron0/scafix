@@ -81,6 +81,13 @@ describe('validateDirectory', () => {
     expect(isAbsolute(result.path)).toBe(true);
   });
 
+  it.each(['-rf', '--help', '~', '~/apps', 'apps/-x', 'demo&calc', '%PATH%', '$HOME'])(
+    'returns invalid for %s, which shells and CLIs read as something else',
+    (directory) => {
+      expect(validateDirectory(directory).valid).toBe(false);
+    }
+  );
+
   it('returns invalid for reserved Windows path segments', () => {
     expect(validateDirectory('CON').valid).toBe(false);
     expect(validateDirectory('nested/PRN.txt').valid).toBe(false);

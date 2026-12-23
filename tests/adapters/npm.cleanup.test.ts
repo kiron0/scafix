@@ -3,7 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-describe.sequential('npmPackageAdapter mkdir cleanup regression', () => {
+describe('npmPackageAdapter mkdir cleanup regression', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

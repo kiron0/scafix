@@ -1,21 +1,21 @@
 {
   "name": "scafix",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "description": "A universal scaffolding CLI that initializes modern application stacks through a single, consistent interface",
   "type": "module",
-  "main": "dist/index.js",
   "bin": {
-    "scafix": "./dist/index.js"
+    "scafix": "dist/index.js"
   },
   "scripts": {
     "start": "node dist/index.js",
     "build": "tsup",
     "format": "prettier --write \"**/*.{js,json,ts,md}\"",
-    "lint": "eslint src tests scripts --ext .ts,.mjs",
+    "lint": "eslint .",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:smoke": "node scripts/run-network-smoke.mjs",
-    "test:smoke:quick": "node scripts/run-network-smoke.mjs --profile quick --package-managers npm"
+    "prepublishOnly": "npm run lint && npm run typecheck && npm run test && npm run build",
+    "test:smoke": "node scripts/run-network-smoke.ts",
+    "test:smoke:quick": "node scripts/run-network-smoke.ts --profile quick --package-managers npm"
   },
   "keywords": [
     "cli",
@@ -33,26 +33,36 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/kiron0/scafix"
+    "url": "git+https://github.com/kiron0/scafix.git"
   },
   "homepage": "https://scafix.js.org",
+  "bugs": {
+    "url": "https://github.com/kiron0/scafix/issues"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "dependencies": {
-    "@clack/prompts": "^1.1.0",
-    "chalk": "^5.6.2",
-    "commander": "^14.0.3",
-    "execa": "^9.6.1",
-    "validate-npm-package-name": "^7.0.2"
+    "@clack/prompts": "^1.9.0",
+    "chalk": "^6.0.1",
+    "commander": "^15.1.0",
+    "execa": "^10.2.1",
+    "semver": "^7.8.6",
+    "validate-npm-package-name": "^8.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "@types/semver": "^7.8.0",
     "@types/validate-npm-package-name": "^4.0.2",
-    "@typescript-eslint/eslint-plugin": "^8.57.1",
-    "@typescript-eslint/parser": "^8.57.1",
-    "@types/node": "^25.5.0",
-    "eslint": "^8.57.1",
-    "prettier": "^3.8.1",
-    "terser": "^5.46.1",
-    "tsup": "^8.5.1",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.0"
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "jiti": "^2.7.0",
+    "prettier": "^3.10.3",
+    "terser": "^5.51.4",
+    "tsup": "^9.0.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
   }
 }

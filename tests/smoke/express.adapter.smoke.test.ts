@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expressAdapter } from '../../src/adapters/express.adapter.js';
 import { useEphemeralPackageManagerCache } from './utils/package-manager-cache.js';
-import { isQuickSmokeProfile } from './utils/profile.js';
+import { REMOVE_OPTIONS, SMOKE_TIMEOUT, isQuickSmokeProfile } from './utils/profile.js';
+import { toPlatformCommand } from '../utils/command.js';
 
 const describeIf = process.env.SCAFIX_RUN_NETWORK_SMOKE === '1' ? describe : describe.skip;
 useEphemeralPackageManagerCache();
@@ -13,7 +15,7 @@ const itQuickIf = isQuickSmokeProfile ? it : it.skip;
 const itFullIf = isQuickSmokeProfile ? it.skip : it;
 
 function runPackageScript(projectPath: string, script: string) {
-  return spawnSync('npm', ['run', script], {
+  return spawnSync(...toPlatformCommand('npm', ['run', script]), {
     cwd: projectPath,
     encoding: 'utf8',
     stdio: 'pipe',
@@ -26,7 +28,7 @@ function runNodeModuleImport(projectPath: string, modulePath: string) {
     [
       '--input-type=module',
       '-e',
-      `import(${JSON.stringify(modulePath)}).then(() => process.exit(0))`,
+      `import(${JSON.stringify(pathToFileURL(resolve(projectPath, modulePath)).href)}).then(() => process.exit(0))`,
     ],
     {
       cwd: projectPath,
@@ -36,7 +38,7 @@ function runNodeModuleImport(projectPath: string, modulePath: string) {
   );
 }
 
-describeIf.sequential('express adapter smoke', () => {
+describeIf('express adapter smoke', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -47,84 +49,96 @@ describeIf.sequential('express adapter smoke', () => {
 
   afterEach(async () => {
     cwdSpy.mockRestore();
-    await rm(tempDir, { force: true, recursive: true });
+    await rm(tempDir, REMOVE_OPTIONS);
   });
 
-  itQuickIf('quick smoke installs, lints, and builds a representative TypeScript express scaffold', async () => {
-    const projectName = 'smoke-express-quick';
+  itQuickIf(
+    'quick smoke installs, lints, and builds a representative TypeScript express scaffold',
+    async () => {
+      const projectName = 'smoke-express-quick';
 
-    await expressAdapter.create({
-      directory: projectName,
-      dotenv: true,
-      eslint: true,
-      packageManager: 'npm',
-      pattern: 'simple',
-      prettier: false,
-      projectName,
-      typescript: true,
-      yes: true,
-    });
+      await expressAdapter.create({
+        directory: projectName,
+        dotenv: true,
+        eslint: true,
+        packageManager: 'npm',
+        pattern: 'simple',
+        prettier: false,
+        projectName,
+        typescript: true,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      const projectPath = join(tempDir, projectName);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
 
-    const lintResult = runPackageScript(projectPath, 'lint');
-    expect(lintResult.status).toBe(0);
+      const lintResult = runPackageScript(projectPath, 'lint');
+      expect(lintResult.status).toBe(0);
 
-    const buildResult = runPackageScript(projectPath, 'build');
-    expect(buildResult.status).toBe(0);
-  }, 300000);
+      const buildResult = runPackageScript(projectPath, 'build');
+      expect(buildResult.status).toBe(0);
+    },
+    SMOKE_TIMEOUT
+  );
 
-  itFullIf('installs, lints, and builds a TypeScript express scaffold', async () => {
-    const projectName = 'smoke-express-ts';
+  itFullIf(
+    'installs, lints, and builds a TypeScript express scaffold',
+    async () => {
+      const projectName = 'smoke-express-ts';
 
-    await expressAdapter.create({
-      directory: projectName,
-      dotenv: true,
-      eslint: true,
-      packageManager: 'npm',
-      pattern: 'simple',
-      prettier: false,
-      projectName,
-      typescript: true,
-      yes: true,
-    });
+      await expressAdapter.create({
+        directory: projectName,
+        dotenv: true,
+        eslint: true,
+        packageManager: 'npm',
+        pattern: 'simple',
+        prettier: false,
+        projectName,
+        typescript: true,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      const projectPath = join(tempDir, projectName);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
 
-    const lintResult = runPackageScript(projectPath, 'lint');
-    expect(lintResult.status).toBe(0);
+      const lintResult = runPackageScript(projectPath, 'lint');
+      expect(lintResult.status).toBe(0);
 
-    const buildResult = runPackageScript(projectPath, 'build');
-    expect(buildResult.status).toBe(0);
-  }, 300000);
+      const buildResult = runPackageScript(projectPath, 'build');
+      expect(buildResult.status).toBe(0);
+    },
+    SMOKE_TIMEOUT
+  );
 
-  itFullIf('installs, lints, and builds a JavaScript express scaffold', async () => {
-    const projectName = 'smoke-express-js';
+  itFullIf(
+    'installs, lints, and builds a JavaScript express scaffold',
+    async () => {
+      const projectName = 'smoke-express-js';
 
-    await expressAdapter.create({
-      cors: true,
-      directory: projectName,
-      dotenv: true,
-      eslint: true,
-      packageManager: 'npm',
-      pattern: 'simple',
-      prettier: false,
-      projectName,
-      typescript: false,
-      yes: true,
-    });
+      await expressAdapter.create({
+        cors: true,
+        directory: projectName,
+        dotenv: true,
+        eslint: true,
+        packageManager: 'npm',
+        pattern: 'simple',
+        prettier: false,
+        projectName,
+        typescript: false,
+        yes: true,
+      });
 
-    const projectPath = join(tempDir, projectName);
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      const projectPath = join(tempDir, projectName);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
 
-    const lintResult = runPackageScript(projectPath, 'lint');
-    expect(lintResult.status).toBe(0);
+      const lintResult = runPackageScript(projectPath, 'lint');
+      expect(lintResult.status).toBe(0);
 
-    const buildResult = runPackageScript(projectPath, 'build');
-    expect(buildResult.status).toBe(0);
-  }, 300000);
+      const buildResult = runPackageScript(projectPath, 'build');
+      expect(buildResult.status).toBe(0);
+    },
+    SMOKE_TIMEOUT
+  );
 
   itFullIf.each([
     {
@@ -166,6 +180,6 @@ describeIf.sequential('express adapter smoke', () => {
       const importResult = runNodeModuleImport(projectPath, modulePath);
       expect(importResult.status).toBe(0);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 });

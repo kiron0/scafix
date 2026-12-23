@@ -6,7 +6,7 @@ export default defineConfig({
   dts: false,
   clean: true,
   minify: 'terser',
-  target: 'es2020',
+  target: 'node22',
   treeshake: true,
   banner: {
     js: '#!/usr/bin/env node',

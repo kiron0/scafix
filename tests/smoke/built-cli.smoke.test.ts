@@ -5,8 +5,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { useEphemeralPackageManagerCache } from './utils/package-manager-cache.js';
-import { isQuickSmokeProfile } from './utils/profile.js';
+import { REMOVE_OPTIONS, SMOKE_TIMEOUT, isQuickSmokeProfile } from './utils/profile.js';
 import { runGeneratedCommand } from '../utils/scaffold.js';
+import { toPlatformCommand } from '../utils/command.js';
 
 const describeIf = process.env.SCAFIX_RUN_NETWORK_SMOKE === '1' ? describe : describe.skip;
 useEphemeralPackageManagerCache();
@@ -44,30 +45,27 @@ async function createFailingNpmBin(tempDir: string): Promise<string> {
   return binDir;
 }
 
-describeIf.sequential('built CLI smoke', () => {
+describeIf('built CLI smoke', () => {
   let tempDir: string;
 
-  beforeAll(
-    () => {
-      const buildResult = spawnSync('npm', ['run', 'build'], {
-        cwd: packageRoot,
-        encoding: 'utf8',
-        stdio: 'pipe',
-      });
+  beforeAll(() => {
+    const buildResult = spawnSync(...toPlatformCommand('npm', ['run', 'build']), {
+      cwd: packageRoot,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    });
 
-      if (buildResult.status !== 0) {
-        throw new Error(buildResult.stderr || buildResult.stdout || 'Failed to build package');
-      }
-    },
-    30_000
-  );
+    if (buildResult.status !== 0) {
+      throw new Error(buildResult.stderr || buildResult.stdout || 'Failed to build package');
+    }
+  }, 30_000);
 
   beforeEach(async () => {
     tempDir = await mkdtemp(join(tmpdir(), 'scafix-built-cli-smoke-'));
   });
 
   afterEach(async () => {
-    await rm(tempDir, { force: true, recursive: true });
+    await rm(tempDir, REMOVE_OPTIONS);
   });
 
   it(
@@ -93,13 +91,15 @@ describeIf.sequential('built CLI smoke', () => {
       expect(result.status).toBe(0);
       const projectPath = join(tempDir, projectName);
       await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
-      await expect(access(join(projectPath, 'src', 'pages', 'index.astro'))).resolves.toBeUndefined();
+      await expect(
+        access(join(projectPath, 'src', 'pages', 'index.astro'))
+      ).resolves.toBeUndefined();
       await expect(access(join(projectPath, '.git'))).rejects.toThrow();
 
       runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
       await expect(access(join(projectPath, 'dist', 'index.html'))).resolves.toBeUndefined();
     },
-    300_000
+    SMOKE_TIMEOUT
   );
 
   itFullIf(
@@ -115,66 +115,58 @@ describeIf.sequential('built CLI smoke', () => {
       await expect(access(join(tempDir, projectName, 'package.json'))).resolves.toBeUndefined();
       await expect(access(join(tempDir, projectName, '.git'))).rejects.toThrow();
     },
-    300_000
+    SMOKE_TIMEOUT
   );
 
-  it(
-    'cleans up nested parent directories when an express scaffold fails through the built CLI',
-    async () => {
-      const fakeBin = await createFailingNpmBin(tempDir);
-      const result = runBuiltCli(
-        [
-          'create',
-          'express',
-          '--name',
-          'smoke-failed-express',
-          '--directory',
-          'apps/smoke-failed-express',
-          '--yes',
-          '--no-git',
-          '--package-manager',
-          'npm',
-        ],
-        tempDir,
-        {
-          PATH: `${fakeBin}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH ?? ''}`,
-        }
-      );
+  it('cleans up nested parent directories when an express scaffold fails through the built CLI', async () => {
+    const fakeBin = await createFailingNpmBin(tempDir);
+    const result = runBuiltCli(
+      [
+        'create',
+        'express',
+        '--name',
+        'smoke-failed-express',
+        '--directory',
+        'apps/smoke-failed-express',
+        '--yes',
+        '--no-git',
+        '--package-manager',
+        'npm',
+      ],
+      tempDir,
+      {
+        PATH: `${fakeBin}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH ?? ''}`,
+      }
+    );
 
-      expect(result.status).toBe(1);
-      await expect(access(join(tempDir, 'apps', 'smoke-failed-express'))).rejects.toThrow();
-      await expect(access(join(tempDir, 'apps'))).rejects.toThrow();
-    },
-    30_000
-  );
+    expect(result.status).toBe(1);
+    await expect(access(join(tempDir, 'apps', 'smoke-failed-express'))).rejects.toThrow();
+    await expect(access(join(tempDir, 'apps'))).rejects.toThrow();
+  }, 30_000);
 
-  it(
-    'cleans up nested parent directories when an npm package scaffold fails through the built CLI',
-    async () => {
-      const fakeBin = await createFailingNpmBin(tempDir);
-      const result = runBuiltCli(
-        [
-          'create',
-          'npm',
-          '--name',
-          'smoke-failed-package',
-          '--directory',
-          'packages/smoke-failed-package',
-          '--yes',
-          '--no-git',
-          '--package-manager',
-          'npm',
-        ],
-        tempDir,
-        {
-          PATH: `${fakeBin}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH ?? ''}`,
-        }
-      );
+  it('cleans up nested parent directories when an npm package scaffold fails through the built CLI', async () => {
+    const fakeBin = await createFailingNpmBin(tempDir);
+    const result = runBuiltCli(
+      [
+        'create',
+        'npm',
+        '--name',
+        'smoke-failed-package',
+        '--directory',
+        'packages/smoke-failed-package',
+        '--yes',
+        '--no-git',
+        '--package-manager',
+        'npm',
+      ],
+      tempDir,
+      {
+        PATH: `${fakeBin}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH ?? ''}`,
+      }
+    );
 
-      expect(result.status).toBe(1);
-      await expect(access(join(tempDir, 'packages', 'smoke-failed-package'))).rejects.toThrow();
-      await expect(access(join(tempDir, 'packages'))).rejects.toThrow();
-    },
-    30_000
-  );
+    expect(result.status).toBe(1);
+    await expect(access(join(tempDir, 'packages', 'smoke-failed-package'))).rejects.toThrow();
+    await expect(access(join(tempDir, 'packages'))).rejects.toThrow();
+  }, 30_000);
 });

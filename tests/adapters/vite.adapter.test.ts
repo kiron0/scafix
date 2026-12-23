@@ -36,7 +36,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 
 import { viteReactAdapter } from '../../src/adapters/vite.adapter.js';
 
-describe.sequential('viteReactAdapter', () => {
+describe('viteReactAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -81,9 +81,9 @@ describe.sequential('viteReactAdapter', () => {
       yes: true,
     });
 
-    expect(mocks.promptViteReactCustomizations).toHaveBeenCalledWith({
-      yes: true,
-    });
+    expect(mocks.promptViteReactCustomizations).toHaveBeenCalledWith(
+      expect.objectContaining({ yes: true })
+    );
     expect(mocks.exec).toHaveBeenCalledWith(
       'npm',
       ['create', 'vite@latest', 'demo-vite', '--', '--template', 'react-ts', '--no-interactive'],
@@ -121,7 +121,7 @@ describe.sequential('viteReactAdapter', () => {
 
     expect(mocks.exec).toHaveBeenCalledWith(
       'pnpm',
-      ['create', 'vite', 'demo-vite-js', '--template', 'react', '--no-interactive'],
+      ['create', 'vite@latest', 'demo-vite-js', '--template', 'react', '--no-interactive'],
       expect.objectContaining({
         cwd: tempDir,
         stdio: 'inherit',
@@ -143,16 +143,10 @@ describe.sequential('viteReactAdapter', () => {
         stdio: 'pipe',
       })
     );
-    expect(mocks.exec).toHaveBeenCalledWith(
-      process.platform === 'win32'
-        ? join(projectPath, 'node_modules', '.bin', 'tailwindcss.cmd')
-        : join(projectPath, 'node_modules', '.bin', 'tailwindcss'),
-      ['init', '-p'],
-      expect.objectContaining({
-        cwd: projectPath,
-        stdio: 'pipe',
-      })
-    );
+    expect(await readFile(join(projectPath, 'tailwind.config.js'), 'utf8')).toContain('content');
+    expect(JSON.parse(await readFile(join(projectPath, '.postcssrc.json'), 'utf8'))).toEqual({
+      plugins: { autoprefixer: {}, tailwindcss: {} },
+    });
     expect(mocks.exec).toHaveBeenCalledWith(
       'pnpm',
       ['add', '-D', 'prettier'],
@@ -165,6 +159,52 @@ describe.sequential('viteReactAdapter', () => {
     expect(await readFile(join(projectPath, 'src', 'index.css'), 'utf8')).toContain(
       '@tailwind base;'
     );
+  });
+
+  it('writes the Tailwind v3 config in TypeScript for TypeScript projects', async () => {
+    mocks.promptViteReactCustomizations.mockResolvedValue({
+      framework: 'react',
+      prettier: false,
+      shadcn: false,
+      tailwind: true,
+      tailwindVersion: 'v3',
+      typescript: true,
+    });
+
+    await viteReactAdapter.create({
+      packageManager: 'npm',
+      projectName: 'demo-vite-tw3',
+      yes: true,
+    });
+
+    const projectPath = join(tempDir, 'demo-vite-tw3');
+    expect(await readFile(join(projectPath, 'tailwind.config.ts'), 'utf8')).toContain(
+      'const config: Config'
+    );
+    await expect(access(join(projectPath, 'tailwind.config.js'))).rejects.toThrow();
+  });
+
+  it('rejects shadcn with Tailwind v3 before creating anything', async () => {
+    mocks.promptViteReactCustomizations.mockResolvedValue({
+      framework: 'react',
+      prettier: false,
+      shadcn: false,
+      tailwind: false,
+      typescript: true,
+    });
+
+    await expect(
+      viteReactAdapter.create({
+        packageManager: 'npm',
+        projectName: 'demo-vite-v3',
+        shadcn: true,
+        tailwind: true,
+        tailwindVersion: 'v3',
+        yes: true,
+      })
+    ).rejects.toThrow('shadcn needs Tailwind CSS v4');
+
+    expect(mocks.exec).not.toHaveBeenCalled();
   });
 
   it('uses the selected package manager to run shadcn for bun projects', async () => {
@@ -304,9 +344,9 @@ describe.sequential('viteReactAdapter', () => {
     );
     expect(viteConfig).toContain("import { fileURLToPath, URL } from 'node:url';");
     expect(viteConfig).toContain("fileURLToPath(new URL('./src', import.meta.url))");
-    expect(tsconfig.compilerOptions.baseUrl).toBe('.');
+    expect(tsconfig.compilerOptions.baseUrl).toBeUndefined();
     expect(tsconfig.compilerOptions.paths?.['@/*']).toEqual(['./src/*']);
-    expect(tsconfigApp.compilerOptions.baseUrl).toBe('.');
+    expect(tsconfigApp.compilerOptions.baseUrl).toBeUndefined();
     expect(tsconfigApp.compilerOptions.paths?.['@/*']).toEqual(['./src/*']);
     expect(await readFile(join(projectPath, 'src', 'style.css'), 'utf8')).toContain(
       '@import "tailwindcss";'
@@ -436,12 +476,27 @@ describe.sequential('viteReactAdapter', () => {
 
   it.each([
     {
-      args: ['create', 'vite@latest', 'demo-vite-npm', '--', '--template', 'react-ts', '--no-interactive'],
+      args: [
+        'create',
+        'vite@latest',
+        'demo-vite-npm',
+        '--',
+        '--template',
+        'react-ts',
+        '--no-interactive',
+      ],
       cmd: 'npm',
       packageManager: 'npm',
     },
     {
-      args: ['create', 'vite', 'demo-vite-pnpm', '--template', 'react-ts', '--no-interactive'],
+      args: [
+        'create',
+        'vite@latest',
+        'demo-vite-pnpm',
+        '--template',
+        'react-ts',
+        '--no-interactive',
+      ],
       cmd: 'pnpm',
       packageManager: 'pnpm',
     },
@@ -451,7 +506,14 @@ describe.sequential('viteReactAdapter', () => {
       packageManager: 'yarn',
     },
     {
-      args: ['create', 'vite', 'demo-vite-bun', '--template', 'react-ts', '--no-interactive'],
+      args: [
+        'create',
+        'vite@latest',
+        'demo-vite-bun',
+        '--template',
+        'react-ts',
+        '--no-interactive',
+      ],
       cmd: 'bun',
       packageManager: 'bun',
     },

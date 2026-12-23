@@ -13,12 +13,12 @@ function abortPromptCancellation(): never {
   throw new CliExitError(130);
 }
 
-function unwrapPromptResponse<T>(response: T | symbol | undefined | null): T | undefined {
+function unwrapPromptResponse<T>(response: T): Exclude<T, symbol | null> | undefined {
   if (typeof response === 'symbol') {
     throw new Error('Prompt cancelled');
   }
 
-  return response ?? undefined;
+  return (response ?? undefined) as Exclude<T, symbol | null> | undefined;
 }
 
 export async function selectStack(adapters: StackAdapter[]): Promise<StackAdapter | null> {

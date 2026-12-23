@@ -36,7 +36,7 @@ function setStdinTty(value: boolean): void {
   });
 }
 
-describe.sequential('astroAdapter', () => {
+describe('astroAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -82,7 +82,7 @@ describe.sequential('astroAdapter', () => {
         '--',
         '--template',
         'minimal',
-        '--install',
+        '--no-install',
         '--no-git',
         '--yes',
       ],
@@ -96,7 +96,7 @@ describe.sequential('astroAdapter', () => {
         'demo-astro-pnpm',
         '--template',
         'minimal',
-        '--install',
+        '--no-install',
         '--no-git',
         '--yes',
       ],
@@ -110,7 +110,7 @@ describe.sequential('astroAdapter', () => {
         'demo-astro-yarn',
         '--template',
         'minimal',
-        '--install',
+        '--no-install',
         '--no-git',
         '--yes',
       ],
@@ -124,7 +124,7 @@ describe.sequential('astroAdapter', () => {
         'demo-astro-bun',
         '--template',
         'minimal',
-        '--install',
+        '--no-install',
         '--no-git',
         '--yes',
       ],
@@ -187,7 +187,7 @@ describe.sequential('astroAdapter', () => {
         '--',
         '--template',
         'blog',
-        '--install',
+        '--no-install',
         '--no-git',
       ],
       expect.objectContaining({
@@ -205,9 +205,9 @@ describe.sequential('astroAdapter', () => {
       projectName: 'demo-astro-non-tty',
     });
 
-    expect(mocks.promptAstroCustomizations).toHaveBeenCalledWith({
-      yes: true,
-    });
+    expect(mocks.promptAstroCustomizations).toHaveBeenCalledWith(
+      expect.objectContaining({ yes: true })
+    );
     expect(mocks.exec).toHaveBeenCalledWith(
       'npm',
       [
@@ -217,7 +217,7 @@ describe.sequential('astroAdapter', () => {
         '--',
         '--template',
         'minimal',
-        '--install',
+        '--no-install',
         '--no-git',
         '--yes',
       ],
@@ -225,6 +225,23 @@ describe.sequential('astroAdapter', () => {
         cwd: tempDir,
         stdio: 'inherit',
       })
+    );
+  });
+
+  it('uses the current upstream name of the docs template', async () => {
+    mocks.promptAstroCustomizations.mockResolvedValue({ template: 'docs' });
+
+    await astroAdapter.create({
+      packageManager: 'npm',
+      projectName: 'demo-astro-docs',
+      template: 'docs',
+      yes: true,
+    });
+
+    expect(mocks.exec).toHaveBeenCalledWith(
+      'npm',
+      expect.arrayContaining(['--template', 'starlight']),
+      expect.anything()
     );
   });
 
@@ -270,7 +287,7 @@ describe.sequential('astroAdapter', () => {
         '--',
         '--template',
         'minimal',
-        '--install',
+        '--no-install',
         '--no-git',
         '--yes',
       ],
@@ -288,9 +305,7 @@ describe.sequential('astroAdapter', () => {
         stdio: 'inherit',
       })
     );
-    expect(mocks.logger.warn).toHaveBeenCalledWith(
-      'Astro did not finish installing dependencies for "demo-astro-fallback-install". Running npm install manually.'
-    );
+    expect(mocks.logger.info).toHaveBeenCalledWith('Installing dependencies with npm...');
   });
 
   it('rejects invalid template overrides instead of silently falling back', async () => {
@@ -301,7 +316,9 @@ describe.sequential('astroAdapter', () => {
         template: 'starter',
         yes: true,
       })
-    ).rejects.toThrow('Invalid value for --template: starter. Expected one of: minimal, blog, docs');
+    ).rejects.toThrow(
+      'Invalid value for --template: starter. Expected one of: minimal, blog, docs'
+    );
 
     expect(mocks.exec).not.toHaveBeenCalled();
   });
@@ -323,7 +340,7 @@ describe.sequential('astroAdapter', () => {
         '--',
         '--template',
         'minimal',
-        '--install',
+        '--no-install',
         '--no-git',
         '--yes',
       ],

@@ -8,6 +8,12 @@ export function shouldAcceptPromptDefaults(options: Pick<CreateOptions, 'yes'>):
   return Boolean(options.yes) || !process.stdin.isTTY;
 }
 
+export function omitUndefined<T extends object>(values: T): { [K in keyof T]?: NonNullable<T[K]> } {
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as {
+    [K in keyof T]?: NonNullable<T[K]>;
+  };
+}
+
 export function resolveChoiceOverride<T extends string>(
   value: unknown,
   optionName: string,

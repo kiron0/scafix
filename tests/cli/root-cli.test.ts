@@ -1,24 +1,18 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { access, chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { APP_CONFIG } from '../../src/config/index.js';
+import { toPlatformCommand } from '../utils/command.js';
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const cliEntry = join(packageRoot, 'dist', 'index.js');
 const cliEntryUrl = pathToFileURL(cliEntry).href;
-const windowsShell = process.env.ComSpec ?? 'cmd.exe';
 
 function execNpmSync(args: string[]): string {
-  if (process.platform === 'win32') {
-    return execFileSync(windowsShell, ['/d', '/s', '/c', 'npm', ...args], {
-      cwd: packageRoot,
-      encoding: 'utf8',
-      stdio: 'pipe',
-    });
-  }
-
-  return execFileSync('npm', args, {
+  return execFileSync(...toPlatformCommand('npm', args), {
     cwd: packageRoot,
     encoding: 'utf8',
     stdio: 'pipe',
@@ -33,13 +27,10 @@ function runCli(args: string[]) {
   });
 }
 
-describe.sequential('built CLI root wiring', () => {
-  beforeAll(
-    () => {
-      execNpmSync(['run', 'build']);
-    },
-    30_000
-  );
+describe('built CLI root wiring', () => {
+  beforeAll(() => {
+    execNpmSync(['run', 'build']);
+  }, 30_000);
 
   it('advertises root-level project options in help output', () => {
     const result = runCli(['--help']);
@@ -140,4 +131,45 @@ describe.sequential('built CLI root wiring', () => {
     }
     expect(stderrChunks.join('')).not.toContain('Error:');
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'removes the unfinished project when interrupted during a scaffold',
+    async () => {
+      const tempDir = await mkdtemp(join(tmpdir(), 'scafix-interrupt-'));
+      const binDir = join(tempDir, 'bin');
+      await mkdir(binDir);
+      await writeFile(
+        join(binDir, 'npm'),
+        '#!/bin/sh\nmkdir -p "$3" && echo SCAFFOLDING\nexec sleep 30\n'
+      );
+      await chmod(join(binDir, 'npm'), 0o755);
+
+      const child = spawn(
+        process.execPath,
+        [cliEntry, 'create', 'vite', '--yes', '--name', 'demo', '--package-manager', 'npm'],
+        {
+          cwd: tempDir,
+          env: { ...process.env, PATH: `${binDir}${delimiter}${process.env.PATH}` },
+          stdio: 'pipe',
+        }
+      );
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          child.stdout.on('data', (chunk) => {
+            if (String(chunk).includes('SCAFFOLDING')) resolve();
+          });
+          child.on('exit', () => reject(new Error('CLI exited before scaffolding')));
+        });
+        child.kill('SIGINT');
+        const code = await new Promise((resolve) => child.on('exit', resolve));
+
+        expect(code).toBe(130);
+        await expect(access(join(tempDir, 'demo'))).rejects.toThrow();
+      } finally {
+        child.kill('SIGKILL');
+        await rm(tempDir, { force: true, recursive: true });
+      }
+    }
+  );
 });

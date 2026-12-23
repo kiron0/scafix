@@ -1,9 +1,9 @@
-import { existsSync } from 'fs';
+import { lstatSync } from 'fs';
 import { isAbsolute, join } from 'path';
 import validatePackageName from 'validate-npm-package-name';
 import { logger } from './logger.js';
 
-const INVALID_PATH_CHARS = /[<>:"/\\|?*]/;
+const INVALID_PATH_CHARS = /[<>:"/\\|?*&%^!`$;]/;
 const WINDOWS_RESERVED_NAMES = new Set([
   'CON',
   'PRN',
@@ -61,6 +61,10 @@ function validatePathSegment(
 
   if (hasControlCharacters(segment)) {
     return `${subject} contains invalid characters`;
+  }
+
+  if (/^[-~]/.test(segment)) {
+    return `${subject} cannot start with "${segment[0]}"`;
   }
 
   if (hasTrailingDotOrSpace(segment)) {
@@ -173,8 +177,8 @@ export function getPreferredPackageJsonName(projectName: string, directory: stri
   return normalizePackageNameCandidate(directoryLeaf) || 'app';
 }
 
-export function checkDirectoryExists(directory: string): boolean {
-  return existsSync(directory);
+export function pathExists(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 }
 
 export function validateDirectory(directory: string): {
@@ -208,7 +212,7 @@ export function validateDirectory(directory: string): {
     }
   }
 
-  const exists = checkDirectoryExists(fullPath);
+  const exists = pathExists(fullPath);
 
   return {
     valid: true,

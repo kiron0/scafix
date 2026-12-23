@@ -23,7 +23,7 @@ vi.mock('../../src/prompts/customizations.js', () => ({
 
 import { expoAdapter } from '../../src/adapters/expo.adapter.js';
 
-describe.sequential('expoAdapter', () => {
+describe('expoAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -60,14 +60,7 @@ describe.sequential('expoAdapter', () => {
 
     expect(mocks.exec).toHaveBeenCalledWith(
       'npx',
-      [
-        '--yes',
-        'create-expo-app@latest',
-        'demo-expo-npm',
-        '--template',
-        'default@sdk-55',
-        '--yes',
-      ],
+      ['--yes', 'create-expo-app@latest', 'demo-expo-npm', '--template', 'default@sdk-55', '--yes'],
       expect.objectContaining({ cwd: tempDir, stdio: 'inherit' })
     );
   });

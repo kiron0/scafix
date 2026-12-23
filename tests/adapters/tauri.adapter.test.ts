@@ -23,7 +23,7 @@ vi.mock('../../src/prompts/customizations.js', () => ({
 
 import { tauriAdapter } from '../../src/adapters/tauri.adapter.js';
 
-describe.sequential('tauriAdapter', () => {
+describe('tauriAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

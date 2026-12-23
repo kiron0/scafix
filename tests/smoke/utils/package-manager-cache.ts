@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach } from 'vitest';
+import { REMOVE_OPTIONS, isQuickSmokeProfile } from './profile.js';
 
 const PACKAGE_MANAGER_CACHE_ENV_VARS = [
   'BUN_INSTALL_CACHE_DIR',
@@ -11,6 +12,10 @@ const PACKAGE_MANAGER_CACHE_ENV_VARS = [
 ] as const;
 
 export function useEphemeralPackageManagerCache(): void {
+  if (isQuickSmokeProfile) {
+    return;
+  }
+
   let cacheRoot = '';
   let previousEnvValues: Partial<Record<(typeof PACKAGE_MANAGER_CACHE_ENV_VARS)[number], string>> =
     {};
@@ -43,7 +48,7 @@ export function useEphemeralPackageManagerCache(): void {
     }
 
     if (cacheRoot) {
-      await rm(cacheRoot, { force: true, recursive: true });
+      await rm(cacheRoot, REMOVE_OPTIONS);
       cacheRoot = '';
     }
   });

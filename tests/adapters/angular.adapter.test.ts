@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
+import { access, mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,9 +23,8 @@ vi.mock('../../src/prompts/customizations.js', () => ({
 
 import { angularAdapter } from '../../src/adapters/angular.adapter.js';
 
-describe.sequential('angularAdapter', () => {
+describe('angularAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
-  let fetchMock: ReturnType<typeof vi.fn>;
   let tempDir: string;
 
   beforeEach(async () => {
@@ -36,46 +35,6 @@ describe.sequential('angularAdapter', () => {
       routing: true,
       zard: false,
     });
-    fetchMock = vi.fn(async (input: string | URL | Request) => {
-      const url = String(input);
-
-      if (url.endsWith('/core.json')) {
-        return {
-          json: async () => ({
-            files: [
-              {
-                content:
-                  "import { makeEnvironmentProviders, type EnvironmentProviders } from '@angular/core';\n\nexport function provideZard(): EnvironmentProviders {\n  return makeEnvironmentProviders([]);\n}\n",
-                name: 'provider/providezard.ts',
-              },
-              {
-                content: "export * from './provider/providezard';\n",
-                name: 'index.ts',
-              },
-            ],
-          }),
-          ok: true,
-        };
-      }
-
-      return {
-        json: async () => ({
-          files: [
-            {
-              content:
-                "import { type ClassValue, clsx } from 'clsx';\nimport { twMerge } from 'tailwind-merge';\n\nexport function mergeClasses(...inputs: ClassValue[]) {\n  return twMerge(clsx(inputs));\n}\n",
-              name: 'merge-classes.ts',
-            },
-            {
-              content: "export * from './merge-classes';\n",
-              name: 'index.ts',
-            },
-          ],
-        }),
-        ok: true,
-      };
-    });
-    vi.stubGlobal('fetch', fetchMock);
     tempDir = await mkdtemp(join(tmpdir(), 'scafix-angular-adapter-'));
     cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(tempDir);
     mocks.exec.mockImplementation(
@@ -108,7 +67,6 @@ describe.sequential('angularAdapter', () => {
 
   afterEach(async () => {
     cwdSpy.mockRestore();
-    vi.unstubAllGlobals();
     await rm(tempDir, { force: true, recursive: true });
   });
 
@@ -144,12 +102,7 @@ describe.sequential('angularAdapter', () => {
 
     expect(mocks.exec).toHaveBeenCalledWith(
       'npx',
-      expect.arrayContaining([
-        '@angular/cli@latest',
-        'new',
-        'demo-angular-git',
-        '--skip-git',
-      ]),
+      expect.arrayContaining(['@angular/cli@latest', 'new', 'demo-angular-git', '--skip-git']),
       expect.objectContaining({ cwd: tempDir, stdio: 'inherit' })
     );
   });
@@ -168,27 +121,10 @@ describe.sequential('angularAdapter', () => {
       yes: true,
     });
 
-    const projectPath = join(tempDir, 'demo-angular-zard');
-    const componentsJson = JSON.parse(await readFile(join(projectPath, 'components.json'), 'utf8')) as {
-      aliases: { core: string; utils: string };
-      tailwind: { baseColor: string; css: string };
-    };
-    const appConfig = await readFile(join(projectPath, 'src', 'app', 'app.config.ts'), 'utf8');
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(componentsJson.tailwind.baseColor).toBe('neutral');
-    expect(componentsJson.tailwind.css).toBe('src/styles.css');
-    expect(componentsJson.aliases.core).toBe('@/shared/core');
-    expect(componentsJson.aliases.utils).toBe('@/shared/utils');
-    expect(appConfig).toContain("import { provideZard } from '@/shared/core/provider/providezard';");
-    expect(appConfig).toContain('provideZard()');
     expect(mocks.exec).toHaveBeenCalledWith(
-      'npm',
-      expect.arrayContaining(['install', 'class-variance-authority', 'clsx', 'tailwind-merge']),
-      expect.objectContaining({
-        cwd: projectPath,
-        stdio: 'inherit',
-      })
+      'npx',
+      expect.arrayContaining(['zard-cli@latest', 'init', '--yes', '--no-interactive']),
+      expect.objectContaining({ cwd: join(tempDir, 'demo-angular-zard'), stdio: 'inherit' })
     );
   });
 

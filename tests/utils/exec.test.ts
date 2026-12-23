@@ -47,11 +47,28 @@ describe('exec', () => {
     );
   });
 
-  it('logs and rethrows execution failures', async () => {
-    const error = new Error('command failed');
-    mocks.execa.mockRejectedValue(error);
+  it('rethrows execution failures and leaves reporting to the command layer', async () => {
+    mocks.execa.mockRejectedValue(new Error('command failed'));
 
     await expect(exec('node', ['broken'])).rejects.toThrow('command failed');
-    expect(mocks.logger.error).toHaveBeenCalledWith('Failed to execute node: command failed');
+    expect(mocks.logger.error).not.toHaveBeenCalled();
+  });
+
+  it('explains how to continue when a package manager is not installed', async () => {
+    mocks.execa.mockRejectedValue(Object.assign(new Error('spawn yarn'), { code: 'ENOENT' }));
+
+    await expect(exec('yarn', ['install'])).rejects.toThrow('--package-manager');
+  });
+
+  it('accepts npm install confirmations so scaffolds never hang on a hidden prompt', async () => {
+    mocks.execa.mockResolvedValue(undefined);
+
+    await exec('npx', ['create-next-app@latest']);
+
+    expect(mocks.execa).toHaveBeenCalledWith(
+      'npx',
+      ['create-next-app@latest'],
+      expect.objectContaining({ env: expect.objectContaining({ npm_config_yes: 'true' }) })
+    );
   });
 });

@@ -6,15 +6,19 @@ import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
 import {
-  cleanupFailedScaffold,
-  createMissingParentDirectories,
   installProjectDependencies,
   reconcileGeneratedPackageJsonName,
+  runScaffold,
 } from './shared/scaffold.js';
 import { assertSupportedStackOverrides, shouldAcceptPromptDefaults } from './shared/prompting.js';
 
 function resolveBooleanOverride(value: unknown): boolean | undefined {
   return typeof value === 'boolean' ? value : undefined;
+}
+
+function resolveLanguageOverride(value: unknown): 'ts' | 'js' | undefined {
+  const typescript = resolveBooleanOverride(value);
+  return typescript === undefined ? undefined : typescript ? 'ts' : 'js';
 }
 
 export const nestAdapter: StackAdapter = {
@@ -47,23 +51,20 @@ export const nestAdapter: StackAdapter = {
 
     const promptedCustomizations = await promptNestCustomizations({
       yes: shouldAcceptPromptDefaults(options),
+      answers: {
+        language: resolveLanguageOverride(options.typescript),
+        strict: resolveBooleanOverride(options.strict),
+      },
     });
     const customizations = {
       ...promptedCustomizations,
-      language:
-        resolveBooleanOverride(options.typescript) === undefined
-          ? promptedCustomizations.language
-          : resolveBooleanOverride(options.typescript)
-            ? 'ts'
-            : 'js',
+      language: resolveLanguageOverride(options.typescript) ?? promptedCustomizations.language,
       strict: resolveBooleanOverride(options.strict) ?? promptedCustomizations.strict,
     };
     const scaffoldPackageManager = packageManager === 'bun' ? 'npm' : packageManager;
     const projectPath = join(process.cwd(), directory);
-    let createdParentDirectories: string[] = [];
 
-    try {
-      createdParentDirectories = await createMissingParentDirectories(projectPath);
+    await runScaffold(projectPath, async () => {
       await exec(
         'npx',
         [
@@ -83,9 +84,6 @@ export const nestAdapter: StackAdapter = {
       );
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
       await installProjectDependencies(projectPath, packageManager);
-    } catch (error) {
-      await cleanupFailedScaffold(projectPath, createdParentDirectories);
-      throw error;
-    }
+    });
   },
 };

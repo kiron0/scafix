@@ -1,14 +1,15 @@
+import { readFile, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { promptNuxtCustomizations } from '../prompts/customizations.js';
 import type { CreateOptions, StackAdapter } from '../types/stack.js';
 import { CliExitError } from '../utils/cli-error.js';
 import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
-import { validateDirectory, validateProjectName } from '../utils/validate.js';
+import { pathExists, validateDirectory, validateProjectName } from '../utils/validate.js';
 import {
-  cleanupFailedScaffold,
-  createMissingParentDirectories,
+  ensureProjectDependencies,
   reconcileGeneratedPackageJsonName,
+  runScaffold,
 } from './shared/scaffold.js';
 import {
   assertSupportedStackOverrides,
@@ -20,6 +21,24 @@ function resolveNuxtTemplateOverride(
   value: unknown
 ): Awaited<ReturnType<typeof promptNuxtCustomizations>>['template'] | undefined {
   return resolveChoiceOverride(value, 'template', ['minimal', 'content', 'ui']);
+}
+
+async function useBuiltInSqlite(projectPath: string): Promise<void> {
+  const configPath = join(projectPath, 'nuxt.config.ts');
+  if (!pathExists(configPath)) {
+    return;
+  }
+
+  const config = await readFile(configPath, 'utf8');
+  const end = config.lastIndexOf('})');
+  if (end === -1 || /^\s*content:/m.test(config) || !config.includes('@nuxt/content')) {
+    return;
+  }
+
+  await writeFile(
+    configPath,
+    `${config.slice(0, end)}  content: { experimental: { sqliteConnector: 'native' } },\n${config.slice(end)}`
+  );
 }
 
 export const nuxtAdapter: StackAdapter = {
@@ -52,6 +71,7 @@ export const nuxtAdapter: StackAdapter = {
 
     const promptedCustomizations = await promptNuxtCustomizations({
       yes: shouldAcceptPromptDefaults(options),
+      answers: { template: resolveNuxtTemplateOverride(options.template) },
     });
     const customizations = {
       ...promptedCustomizations,
@@ -86,15 +106,18 @@ export const nuxtAdapter: StackAdapter = {
 
     const projectPath = join(process.cwd(), directory);
     const { cmd, args } = pmCommands[packageManager] ?? pmCommands.npm;
-    let createdParentDirectories: string[] = [];
 
-    try {
-      createdParentDirectories = await createMissingParentDirectories(projectPath);
+    await runScaffold(projectPath, async () => {
       await exec(cmd, args, { cwd: process.cwd(), stdio: 'inherit' });
-      await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
-    } catch (error) {
-      await cleanupFailedScaffold(projectPath, createdParentDirectories);
-      throw error;
-    }
+      const isRenamed = await reconcileGeneratedPackageJsonName(
+        projectPath,
+        projectName,
+        directory
+      );
+      await ensureProjectDependencies(projectPath, packageManager, isRenamed);
+      if (customizations.template === 'content') {
+        await useBuiltInSqlite(projectPath);
+      }
+    });
   },
 };
