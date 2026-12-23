@@ -29,7 +29,7 @@ vi.mock('../../src/prompts/customizations.js', () => ({
 
 import { nuxtAdapter } from '../../src/adapters/nuxt.adapter.js';
 
-describe.sequential('nuxtAdapter', () => {
+describe('nuxtAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -233,5 +233,25 @@ describe.sequential('nuxtAdapter', () => {
 
     await expect(access(join(tempDir, 'apps'))).rejects.toThrow();
     await expect(access(join(tempDir, 'apps', 'demo-nuxt-failed'))).rejects.toThrow();
+  });
+
+  it('lets the content template use the SQLite that ships with Node.js', async () => {
+    mocks.promptNuxtCustomizations.mockResolvedValue({ template: 'content' });
+    mocks.exec.mockImplementation(async (_command, args, options) => {
+      if (options?.cwd !== tempDir) return;
+      const projectPath = join(tempDir, args[2] as string);
+      await mkdir(projectPath, { recursive: true });
+      await writeFile(join(projectPath, 'package.json'), '{"name":"demo"}');
+      await writeFile(
+        join(projectPath, 'nuxt.config.ts'),
+        "export default defineNuxtConfig({\n  modules: ['@nuxt/content'],\n})\n"
+      );
+    });
+
+    await nuxtAdapter.create({ packageManager: 'npm', projectName: 'demo-content', yes: true });
+
+    expect(await readFile(join(tempDir, 'demo-content', 'nuxt.config.ts'), 'utf8')).toContain(
+      "content: { experimental: { sqliteConnector: 'native' } },\n})"
+    );
   });
 });

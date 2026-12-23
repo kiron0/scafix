@@ -1,12 +1,16 @@
 import { mkdir, readFile, rm, rmdir, writeFile } from 'fs/promises';
 import { dirname, join, relative, sep } from 'path';
 import { stripGeneratedGitDirectory } from '../../utils/git.js';
+import { patchJsonFile } from '../../utils/json.js';
 import { throwIfInterrupted, trackScaffold } from '../../utils/interrupt.js';
 import { logger } from '../../utils/logger.js';
 import type { PackageManager } from '../../utils/package-manager.js';
+import { CliExitError, isCliExitError } from '../../utils/cli-error.js';
 import { exec } from '../../utils/exec.js';
 import { runStep } from '../../utils/step.js';
 import { getPreferredPackageJsonName, pathExists } from '../../utils/validate.js';
+import { resolveInstallSpecs } from '../../utils/versions.js';
+import type { ProjectFiles } from './templates.js';
 
 export async function reconcileGeneratedPackageJsonName(
   projectPath: string,
@@ -85,14 +89,57 @@ export async function runScaffold(projectPath: string, task: () => Promise<void>
   });
 }
 
+const LOCKFILES: Record<PackageManager, string[]> = {
+  npm: ['package-lock.json'],
+  pnpm: ['pnpm-lock.yaml'],
+  yarn: ['yarn.lock'],
+  bun: ['bun.lock', 'bun.lockb'],
+};
+
+async function adoptPackageManager(
+  projectPath: string,
+  packageManager: PackageManager
+): Promise<void> {
+  for (const lockfile of Object.values(LOCKFILES).flat()) {
+    if (!LOCKFILES[packageManager].includes(lockfile)) {
+      await rm(join(projectPath, lockfile), { force: true });
+    }
+  }
+
+  await patchJsonFile(join(projectPath, 'package.json'), {}, (packageJson) => {
+    const declared = String(packageJson.packageManager ?? packageManager);
+    if (declared.split('@')[0] === packageManager) {
+      return packageJson;
+    }
+
+    return Object.fromEntries(
+      Object.entries(packageJson).filter(([key]) => key !== 'packageManager')
+    );
+  });
+}
+
 export async function installProjectDependencies(
   projectPath: string,
   packageManager: PackageManager
 ): Promise<void> {
+  await adoptPackageManager(projectPath, packageManager);
   await exec(packageManager, ['install'], {
     cwd: projectPath,
     stdio: 'inherit',
   });
+}
+
+export async function ensureProjectDependencies(
+  projectPath: string,
+  packageManager: PackageManager
+): Promise<void> {
+  const installedPaths = ['node_modules', '.pnp.cjs'];
+  if (installedPaths.some((path) => pathExists(join(projectPath, path)))) {
+    return;
+  }
+
+  logger.info(`Installing dependencies with ${packageManager}...`);
+  await installProjectDependencies(projectPath, packageManager);
 }
 
 export async function addPackages(
@@ -115,10 +162,61 @@ export async function addPackages(
   });
 }
 
-export async function writePrettierConfig(
+export async function writeProjectFiles(projectPath: string, files: ProjectFiles): Promise<void> {
+  await mkdir(projectPath);
+
+  for (const [path, content] of Object.entries(files)) {
+    const filePath = join(projectPath, path);
+    await mkdir(dirname(filePath), { recursive: true });
+    await writeFile(filePath, content);
+  }
+}
+
+export async function installTemplatePackages(
   projectPath: string,
-  ignoredPaths: string[]
+  packageManager: PackageManager,
+  packages: { dependencies?: string[]; devDependencies: string[] }
 ): Promise<void> {
+  await runStep(
+    {
+      start: 'Installing dependencies...',
+      done: 'Dependencies installed',
+      failed: 'Failed to install dependencies',
+    },
+    async () => {
+      const { dependencies = [], devDependencies } = packages;
+      const specs = await resolveInstallSpecs([...dependencies, ...devDependencies]);
+      await addPackages(projectPath, packageManager, specs.slice(0, dependencies.length));
+      await addPackages(projectPath, packageManager, specs.slice(dependencies.length), {
+        dev: true,
+      });
+    }
+  );
+}
+
+export async function formatProject(projectPath: string): Promise<void> {
+  const prettier = join(projectPath, 'node_modules', 'prettier', 'bin', 'prettier.cjs');
+  if (!pathExists(prettier)) {
+    return;
+  }
+
+  await exec(process.execPath, [prettier, '--write', '--log-level', 'warn', '.'], {
+    cwd: projectPath,
+    stdio: 'inherit',
+  });
+}
+
+export function reportTemplateFailure(kind: 'project' | 'package', error: unknown): Error {
+  if (isCliExitError(error)) {
+    return error;
+  }
+
+  const message = error instanceof Error ? error.message : String(error);
+  logger.error(`Failed to create ${kind}: ${message}`);
+  return new CliExitError(1, message);
+}
+
+async function writePrettierConfig(projectPath: string, ignoredPaths: string[]): Promise<void> {
   await writeFile(
     join(projectPath, '.prettierrc'),
     `${JSON.stringify(

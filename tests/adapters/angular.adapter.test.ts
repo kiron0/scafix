@@ -23,7 +23,7 @@ vi.mock('../../src/prompts/customizations.js', () => ({
 
 import { angularAdapter } from '../../src/adapters/angular.adapter.js';
 
-describe.sequential('angularAdapter', () => {
+describe('angularAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

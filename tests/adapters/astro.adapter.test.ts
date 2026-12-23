@@ -36,7 +36,7 @@ function setStdinTty(value: boolean): void {
   });
 }
 
-describe.sequential('astroAdapter', () => {
+describe('astroAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -228,6 +228,23 @@ describe.sequential('astroAdapter', () => {
     );
   });
 
+  it('uses the current upstream name of the docs template', async () => {
+    mocks.promptAstroCustomizations.mockResolvedValue({ template: 'docs' });
+
+    await astroAdapter.create({
+      packageManager: 'npm',
+      projectName: 'demo-astro-docs',
+      template: 'docs',
+      yes: true,
+    });
+
+    expect(mocks.exec).toHaveBeenCalledWith(
+      'npm',
+      expect.arrayContaining(['--template', 'starlight']),
+      expect.anything()
+    );
+  });
+
   it('installs dependencies itself when Astro leaves the scaffold without node_modules', async () => {
     mocks.exec.mockImplementation(async (command, args, options) => {
       if (command === 'npm' && args[0] === 'create') {
@@ -288,9 +305,7 @@ describe.sequential('astroAdapter', () => {
         stdio: 'inherit',
       })
     );
-    expect(mocks.logger.warn).toHaveBeenCalledWith(
-      'Astro did not finish installing dependencies for "demo-astro-fallback-install". Running npm install manually.'
-    );
+    expect(mocks.logger.info).toHaveBeenCalledWith('Installing dependencies with npm...');
   });
 
   it('rejects invalid template overrides instead of silently falling back', async () => {

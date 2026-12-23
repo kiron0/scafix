@@ -5,7 +5,11 @@ import { CliExitError } from '../utils/cli-error.js';
 import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
-import { reconcileGeneratedPackageJsonName, runScaffold } from './shared/scaffold.js';
+import {
+  ensureProjectDependencies,
+  reconcileGeneratedPackageJsonName,
+  runScaffold,
+} from './shared/scaffold.js';
 import {
   assertSupportedStackOverrides,
   resolveChoiceOverride,
@@ -88,6 +92,7 @@ export const expoAdapter: StackAdapter = {
     await runScaffold(projectPath, async () => {
       await exec(cmd, args, { cwd: process.cwd(), stdio: 'inherit' });
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
+      await ensureProjectDependencies(projectPath, packageManager);
     });
   },
 };

@@ -8,6 +8,7 @@ import { logger } from '../utils/logger.js';
 import { detectYarnFlavor, getDlxCommand } from '../utils/package-manager.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
 import {
+  ensureProjectDependencies,
   reconcileGeneratedPackageJsonName,
   runScaffold,
   setupPrettier,
@@ -162,6 +163,7 @@ export const nextAdapter: StackAdapter = {
     await runScaffold(projectPath, async () => {
       await exec(cmd, args, { cwd: process.cwd(), stdio: 'inherit' });
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
+      await ensureProjectDependencies(projectPath, packageManager);
 
       if (customizations.prettier) {
         await setupPrettier(projectPath, packageManager, ['.next', 'node_modules']);

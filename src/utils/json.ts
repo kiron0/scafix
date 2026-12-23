@@ -127,5 +127,7 @@ export async function patchJsonFile(
   const content = await readFile(filePath, 'utf8');
   const parsed = parseJsonLike(content);
   const updated = updater(parsed);
-  await writeFile(filePath, `${JSON.stringify(updated, null, 2)}\n`);
+  if (updated !== parsed) {
+    await writeFile(filePath, `${JSON.stringify(updated, null, 2)}\n`);
+  }
 }

@@ -4,7 +4,11 @@ import { CliExitError } from '../utils/cli-error.js';
 import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
-import { reconcileGeneratedPackageJsonName, runScaffold } from './shared/scaffold.js';
+import {
+  ensureProjectDependencies,
+  reconcileGeneratedPackageJsonName,
+  runScaffold,
+} from './shared/scaffold.js';
 import { assertSupportedStackOverrides } from './shared/prompting.js';
 
 export const elysiaAdapter: StackAdapter = {
@@ -46,6 +50,7 @@ export const elysiaAdapter: StackAdapter = {
         stdio: 'inherit',
       });
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
+      await ensureProjectDependencies(projectPath, 'bun');
     });
   },
 };

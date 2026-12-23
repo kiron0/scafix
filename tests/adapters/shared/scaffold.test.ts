@@ -3,9 +3,14 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ensureProjectDependencies,
   reconcileGeneratedPackageJsonName,
   runScaffold,
 } from '../../../src/adapters/shared/scaffold.js';
+
+const mocks = vi.hoisted(() => ({ exec: vi.fn() }));
+
+vi.mock('../../../src/utils/exec.js', () => ({ exec: mocks.exec }));
 
 describe('shared scaffold helpers', () => {
   const tempDirs: string[] = [];
@@ -67,5 +72,37 @@ describe('shared scaffold helpers', () => {
 
     await expect(access(join(tempDir, 'apps', 'team'))).rejects.toThrow();
     await expect(access(join(tempDir, 'apps'))).resolves.toBeUndefined();
+  });
+
+  it('takes over a project that upstream locked to another package manager', async () => {
+    const projectPath = await mkdtemp(join(tmpdir(), 'scafix-shared-scaffold-'));
+    tempDirs.push(projectPath);
+    await writeFile(
+      join(projectPath, 'package.json'),
+      JSON.stringify({ name: 'web', packageManager: 'npm@12.2.3' })
+    );
+    await writeFile(join(projectPath, 'package-lock.json'), '{}');
+
+    await ensureProjectDependencies(projectPath, 'pnpm');
+
+    const packageJson = JSON.parse(await readFile(join(projectPath, 'package.json'), 'utf8'));
+    expect(packageJson).toEqual({ name: 'web' });
+    await expect(access(join(projectPath, 'package-lock.json'))).rejects.toThrow();
+    expect(mocks.exec).toHaveBeenCalledWith(
+      'pnpm',
+      ['install'],
+      expect.objectContaining({ cwd: projectPath })
+    );
+  });
+
+  it('leaves a project alone when its dependencies are already installed', async () => {
+    const projectPath = await mkdtemp(join(tmpdir(), 'scafix-shared-scaffold-'));
+    tempDirs.push(projectPath);
+    mocks.exec.mockClear();
+    await mkdir(join(projectPath, 'node_modules'));
+
+    await ensureProjectDependencies(projectPath, 'npm');
+
+    expect(mocks.exec).not.toHaveBeenCalled();
   });
 });

@@ -42,7 +42,7 @@ const itNpmIf = !isQuickSmokeProfile && runNpmSmoke ? it : it.skip;
 const itBunIf = !isQuickSmokeProfile && runBunSmoke ? it : it.skip;
 const itTauriIf = !isQuickSmokeProfile && runTauriSmoke ? it : it.skip;
 
-describeIf.sequential('additional adapter smoke', () => {
+describeIf('additional adapter smoke', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

@@ -62,7 +62,7 @@ function extractPackedFile(relativePath: string): string {
   });
 }
 
-describe.sequential('package surface', () => {
+describe('package surface', () => {
   beforeAll(() => {
     execNpmSync(['run', 'build']);
   }, 30_000);

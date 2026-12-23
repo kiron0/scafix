@@ -19,7 +19,7 @@ vi.mock('../../src/utils/logger.js', () => ({ logger: mocks.logger }));
 
 import { elysiaAdapter } from '../../src/adapters/elysia.adapter.js';
 
-describe.sequential('elysiaAdapter', () => {
+describe('elysiaAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

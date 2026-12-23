@@ -43,7 +43,7 @@ function setStdinTty(value: boolean): void {
   });
 }
 
-describe.sequential('nextAdapter', () => {
+describe('nextAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

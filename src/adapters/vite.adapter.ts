@@ -423,7 +423,7 @@ export const viteReactAdapter: StackAdapter = {
       },
       pnpm: {
         cmd: 'pnpm',
-        args: ['create', 'vite', directory, '--template', template, '--no-interactive'],
+        args: ['create', 'vite@latest', directory, '--template', template, '--no-interactive'],
       },
       yarn: {
         cmd: 'yarn',
@@ -431,7 +431,7 @@ export const viteReactAdapter: StackAdapter = {
       },
       bun: {
         cmd: 'bun',
-        args: ['create', 'vite', directory, '--template', template, '--no-interactive'],
+        args: ['create', 'vite@latest', directory, '--template', template, '--no-interactive'],
       },
     };
 

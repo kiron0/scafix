@@ -29,7 +29,7 @@ vi.mock('../../src/prompts/customizations.js', () => ({
 
 import { sveltekitAdapter } from '../../src/adapters/sveltekit.adapter.js';
 
-describe.sequential('sveltekitAdapter', () => {
+describe('sveltekitAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -43,11 +43,11 @@ describe.sequential('sveltekitAdapter', () => {
     cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(tempDir);
     mocks.exec.mockImplementation(async (_command, args, options) => {
       const projectName =
-        args[0] === '--yes' && args[1] === 'sv' && args[2] === 'create'
+        args[0] === '--yes' && args[1] === 'sv@latest' && args[2] === 'create'
           ? (args[3] as string)
-          : args[0] === 'sv' && args[1] === 'create'
+          : args[0] === 'sv@latest' && args[1] === 'create'
             ? (args[2] as string)
-            : args[0] === 'dlx' && args[1] === 'sv' && args[2] === 'create'
+            : args[0] === 'dlx' && args[1] === 'sv@latest' && args[2] === 'create'
               ? (args[3] as string)
               : undefined;
       if (!projectName || options?.cwd !== tempDir) {
@@ -73,7 +73,7 @@ describe.sequential('sveltekitAdapter', () => {
     {
       args: [
         '--yes',
-        'sv',
+        'sv@latest',
         'create',
         'demo-sveltekit-npm',
         '--template',
@@ -90,7 +90,7 @@ describe.sequential('sveltekitAdapter', () => {
     {
       args: [
         'dlx',
-        'sv',
+        'sv@latest',
         'create',
         'demo-sveltekit-pnpm',
         '--template',
@@ -107,7 +107,7 @@ describe.sequential('sveltekitAdapter', () => {
     {
       args: [
         '--yes',
-        'sv',
+        'sv@latest',
         'create',
         'demo-sveltekit-yarn',
         '--template',
@@ -123,7 +123,7 @@ describe.sequential('sveltekitAdapter', () => {
     },
     {
       args: [
-        'sv',
+        'sv@latest',
         'create',
         'demo-sveltekit-bun',
         '--template',
@@ -172,7 +172,7 @@ describe.sequential('sveltekitAdapter', () => {
       'yarn',
       [
         'dlx',
-        'sv',
+        'sv@latest',
         'create',
         'demo-sveltekit-yarn-berry',
         '--template',
@@ -220,7 +220,7 @@ describe.sequential('sveltekitAdapter', () => {
       'npx',
       [
         '--yes',
-        'sv',
+        'sv@latest',
         'create',
         'demo-sveltekit-demo',
         '--template',

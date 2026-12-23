@@ -23,7 +23,7 @@ vi.mock('../../src/prompts/customizations.js', () => ({
 
 import { expoAdapter } from '../../src/adapters/expo.adapter.js';
 
-describe.sequential('expoAdapter', () => {
+describe('expoAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

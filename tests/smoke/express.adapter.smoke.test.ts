@@ -36,7 +36,7 @@ function runNodeModuleImport(projectPath: string, modulePath: string) {
   );
 }
 
-describeIf.sequential('express adapter smoke', () => {
+describeIf('express adapter smoke', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

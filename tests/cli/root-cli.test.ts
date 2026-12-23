@@ -35,7 +35,7 @@ function runCli(args: string[]) {
   });
 }
 
-describe.sequential('built CLI root wiring', () => {
+describe('built CLI root wiring', () => {
   beforeAll(() => {
     execNpmSync(['run', 'build']);
   }, 30_000);

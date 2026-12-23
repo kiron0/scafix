@@ -6,7 +6,11 @@ import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
 import { detectYarnFlavor, getDlxCommand } from '../utils/package-manager.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
-import { reconcileGeneratedPackageJsonName, runScaffold } from './shared/scaffold.js';
+import {
+  ensureProjectDependencies,
+  reconcileGeneratedPackageJsonName,
+  runScaffold,
+} from './shared/scaffold.js';
 import {
   assertSupportedStackOverrides,
   resolveChoiceOverride,
@@ -81,7 +85,7 @@ export const sveltekitAdapter: StackAdapter = {
       customizations.template === 'minimal' ? ['--no-add-ons'] : ['--add', 'prettier', 'eslint'];
     const dlx = getDlxCommand(
       packageManager,
-      'sv',
+      'sv@latest',
       [
         'create',
         directory,
@@ -101,6 +105,7 @@ export const sveltekitAdapter: StackAdapter = {
     await runScaffold(projectPath, async () => {
       await exec(dlx.cmd, dlx.args, { cwd: process.cwd(), stdio: 'inherit' });
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
+      await ensureProjectDependencies(projectPath, packageManager);
     });
   },
 };

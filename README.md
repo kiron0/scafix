@@ -24,7 +24,7 @@ Name, folder, package manager and Git come first for every stack. The questions 
 
 ## Quick start
 
-You need Node.js 20.17 or newer. There is nothing to install.
+You need Node.js 22.22, 24.15 or 26 and newer. There is nothing to install.
 
 ```bash
 npx scafix

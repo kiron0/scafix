@@ -36,7 +36,7 @@ vi.mock('../../src/utils/logger.js', () => ({
 
 import { viteReactAdapter } from '../../src/adapters/vite.adapter.js';
 
-describe.sequential('viteReactAdapter', () => {
+describe('viteReactAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -121,7 +121,7 @@ describe.sequential('viteReactAdapter', () => {
 
     expect(mocks.exec).toHaveBeenCalledWith(
       'pnpm',
-      ['create', 'vite', 'demo-vite-js', '--template', 'react', '--no-interactive'],
+      ['create', 'vite@latest', 'demo-vite-js', '--template', 'react', '--no-interactive'],
       expect.objectContaining({
         cwd: tempDir,
         stdio: 'inherit',
@@ -472,17 +472,38 @@ describe.sequential('viteReactAdapter', () => {
       packageManager: 'npm',
     },
     {
-      args: ['create', 'vite', 'demo-vite-pnpm', '--template', 'react-ts', '--no-interactive'],
+      args: [
+        'create',
+        'vite@latest',
+        'demo-vite-pnpm',
+        '--template',
+        'react-ts',
+        '--no-interactive',
+      ],
       cmd: 'pnpm',
       packageManager: 'pnpm',
     },
     {
-      args: ['create', 'vite', 'demo-vite-yarn', '--template', 'react-ts', '--no-interactive'],
+      args: [
+        'create',
+        'vite',
+        'demo-vite-yarn',
+        '--template',
+        'react-ts',
+        '--no-interactive',
+      ],
       cmd: 'yarn',
       packageManager: 'yarn',
     },
     {
-      args: ['create', 'vite', 'demo-vite-bun', '--template', 'react-ts', '--no-interactive'],
+      args: [
+        'create',
+        'vite@latest',
+        'demo-vite-bun',
+        '--template',
+        'react-ts',
+        '--no-interactive',
+      ],
       cmd: 'bun',
       packageManager: 'bun',
     },

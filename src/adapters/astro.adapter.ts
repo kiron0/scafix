@@ -1,5 +1,5 @@
-import { existsSync } from 'fs';
 import { join } from 'path';
+import type { AstroCustomizations } from '../prompts/customizations.js';
 import { promptAstroCustomizations } from '../prompts/customizations.js';
 import type { CreateOptions, StackAdapter } from '../types/stack.js';
 import { CliExitError } from '../utils/cli-error.js';
@@ -7,7 +7,7 @@ import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
 import { validateDirectory, validateProjectName } from '../utils/validate.js';
 import {
-  installProjectDependencies,
+  ensureProjectDependencies,
   reconcileGeneratedPackageJsonName,
   runScaffold,
 } from './shared/scaffold.js';
@@ -16,6 +16,12 @@ import {
   resolveChoiceOverride,
   shouldAcceptPromptDefaults,
 } from './shared/prompting.js';
+
+const UPSTREAM_TEMPLATES: Record<AstroCustomizations['template'], string> = {
+  minimal: 'minimal',
+  blog: 'blog',
+  docs: 'starlight',
+};
 
 function resolveAstroTemplateOverride(
   value: unknown
@@ -60,6 +66,7 @@ export const astroAdapter: StackAdapter = {
       ...promptedCustomizations,
       template: resolveAstroTemplateOverride(options.template) ?? promptedCustomizations.template,
     };
+    const upstreamTemplate = UPSTREAM_TEMPLATES[customizations.template];
     const yesFlag = acceptDefaults ? ['--yes'] : [];
 
     const pmCommands: Record<string, { cmd: string; args: string[] }> = {
@@ -71,7 +78,7 @@ export const astroAdapter: StackAdapter = {
           directory,
           '--',
           '--template',
-          customizations.template,
+          upstreamTemplate,
           '--install',
           '--no-git',
           ...yesFlag,
@@ -84,7 +91,7 @@ export const astroAdapter: StackAdapter = {
           'astro@latest',
           directory,
           '--template',
-          customizations.template,
+          upstreamTemplate,
           '--install',
           '--no-git',
           ...yesFlag,
@@ -97,7 +104,7 @@ export const astroAdapter: StackAdapter = {
           'astro',
           directory,
           '--template',
-          customizations.template,
+          upstreamTemplate,
           '--install',
           '--no-git',
           ...yesFlag,
@@ -110,7 +117,7 @@ export const astroAdapter: StackAdapter = {
           'astro@latest',
           directory,
           '--template',
-          customizations.template,
+          upstreamTemplate,
           '--install',
           '--no-git',
           ...yesFlag,
@@ -124,12 +131,7 @@ export const astroAdapter: StackAdapter = {
     await runScaffold(projectPath, async () => {
       await exec(cmd, args, { cwd: process.cwd(), stdio: 'inherit' });
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
-      if (!existsSync(join(projectPath, 'node_modules'))) {
-        logger.warn(
-          `Astro did not finish installing dependencies for "${projectName}". Running ${packageManager} install manually.`
-        );
-        await installProjectDependencies(projectPath, packageManager);
-      }
+      await ensureProjectDependencies(projectPath, packageManager);
     });
   },
 };

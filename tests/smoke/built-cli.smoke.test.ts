@@ -44,7 +44,7 @@ async function createFailingNpmBin(tempDir: string): Promise<string> {
   return binDir;
 }
 
-describeIf.sequential('built CLI smoke', () => {
+describeIf('built CLI smoke', () => {
   let tempDir: string;
 
   beforeAll(() => {

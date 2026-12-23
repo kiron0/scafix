@@ -29,7 +29,7 @@ vi.mock('../../src/prompts/customizations.js', () => ({
 
 import { honoAdapter } from '../../src/adapters/hono.adapter.js';
 
-describe.sequential('honoAdapter', () => {
+describe('honoAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

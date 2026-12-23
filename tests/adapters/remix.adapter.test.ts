@@ -30,7 +30,7 @@ function setStdinTty(value: boolean): void {
   });
 }
 
-describe.sequential('remixAdapter', () => {
+describe('remixAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

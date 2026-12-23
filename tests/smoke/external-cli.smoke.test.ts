@@ -49,7 +49,7 @@ function getScriptCommand(packageManager: PackageManager, script: string): [stri
   return [packageManager, ['run', script]];
 }
 
-describeIf.sequential('external CLI smoke', () => {
+describeIf('external CLI smoke', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

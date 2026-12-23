@@ -23,7 +23,7 @@ vi.mock('../../src/prompts/customizations.js', () => ({
 
 import { fastifyAdapter } from '../../src/adapters/fastify.adapter.js';
 
-describe.sequential('fastifyAdapter', () => {
+describe('fastifyAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -61,7 +61,7 @@ describe.sequential('fastifyAdapter', () => {
 
     expect(mocks.exec).toHaveBeenCalledWith(
       'npx',
-      ['--yes', 'fastify-cli', 'generate', 'demo-fastify', '--lang=ts'],
+      ['--yes', 'fastify-cli@latest', 'generate', 'demo-fastify', '--lang=ts'],
       expect.objectContaining({ cwd: tempDir, stdio: 'inherit' })
     );
   });

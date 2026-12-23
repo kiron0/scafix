@@ -43,7 +43,7 @@ const quickPackageManagers = getQuickSmokeRepresentatives(
 );
 const fullPackageManagers = getFullSmokeMatrix(packageManagers);
 
-describeIf.sequential('package manager install smoke', () => {
+describeIf('package manager install smoke', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -160,7 +160,7 @@ const quickNpmPackageBuildVariants = getQuickSmokeRepresentatives(
 );
 const fullNpmPackageBuildVariants = getFullSmokeMatrix(npmPackageBuildVariants);
 
-describeIf.sequential('npm package build variant smoke', () => {
+describeIf('npm package build variant smoke', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 

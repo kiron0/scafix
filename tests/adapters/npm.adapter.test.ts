@@ -2,9 +2,8 @@ import { access, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TYPESCRIPT_PACKAGE, getEslintPackages } from '../../src/utils/eslint.js';
 import { npmPackageAdapter } from '../../src/adapters/npm.adapter.js';
-import { getPackedFileNames, runGeneratedLint } from '../utils/scaffold.js';
+import { getPackedFileNames } from '../utils/scaffold.js';
 
 const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
@@ -33,11 +32,15 @@ vi.mock('../../src/prompts/customizations.js', () => ({
   promptNpmPackageCustomizations: mocks.promptNpmPackageCustomizations,
 }));
 
+vi.mock('../../src/utils/versions.js', () => ({
+  resolveInstallSpecs: async (names: string[]) => names,
+}));
+
 vi.mock('../../src/utils/logger.js', () => ({
   logger: mocks.logger,
 }));
 
-describe.sequential('npmPackageAdapter', () => {
+describe('npmPackageAdapter', () => {
   let cwdSpy: ReturnType<typeof vi.spyOn>;
   let tempDir: string;
 
@@ -83,18 +86,21 @@ describe.sequential('npmPackageAdapter', () => {
     expect(generatedReadme).toContain('pnpm build');
     expect(generatedReadme).toContain('pnpm test');
     expect(generatedReadme).toContain('pnpm publish');
-    expect(generatedPackageJson.scripts.lint).toBe('eslint "src/**/*.ts"');
+    expect(generatedPackageJson.scripts.lint).toBe('eslint .');
     expect(mocks.exec).toHaveBeenCalledWith(
       'pnpm',
       [
         'add',
         '-D',
-        TYPESCRIPT_PACKAGE,
+        'typescript',
         '@types/node',
         'esbuild',
-        ...getEslintPackages({ typescript: true }),
+        'eslint',
+        '@eslint/js',
+        'globals',
+        'typescript-eslint',
         'jest',
-        '@types/jest',
+        '@jest/globals',
         'ts-jest',
       ],
       expect.objectContaining({
@@ -103,15 +109,9 @@ describe.sequential('npmPackageAdapter', () => {
       })
     );
 
-    expect(await readFile(join(projectPath, 'jest.config.cjs'), 'utf8')).toContain(
-      'ts-jest/presets/default-esm'
-    );
-    await expect(access(join(projectPath, '.eslintrc.cjs'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'jest.config.cjs'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, '.eslintrc.js'))).rejects.toThrow();
-    await expect(access(join(projectPath, 'jest.config.js'))).rejects.toThrow();
-
-    runGeneratedLint(projectPath, 'src/**/*.ts');
+    expect(await readFile(join(projectPath, 'jest.config.js'), 'utf8')).toContain('ts-jest');
+    await expect(access(join(projectPath, 'eslint.config.js'))).resolves.toBeUndefined();
+    await expect(access(join(projectPath, 'jest.config.js'))).resolves.toBeUndefined();
   }, 30_000);
 
   it('prints next steps without a redundant install command', async () => {
@@ -195,7 +195,7 @@ describe.sequential('npmPackageAdapter', () => {
     expect(generatedPackageJson.scripts.lint).toBeUndefined();
     expect(mocks.exec).toHaveBeenCalledWith(
       'npm',
-      ['install', '--save-dev', 'jest'],
+      ['install', '--save-dev', 'jest', '@jest/globals'],
       expect.objectContaining({
         cwd: projectPath,
         stdio: 'inherit',
@@ -276,15 +276,7 @@ describe.sequential('npmPackageAdapter', () => {
 
     expect(mocks.exec).toHaveBeenCalledWith(
       'pnpm',
-      [
-        'add',
-        '-D',
-        TYPESCRIPT_PACKAGE,
-        '@types/node',
-        'rollup',
-        '@rollup/plugin-typescript',
-        'tslib',
-      ],
+      ['add', '-D', 'typescript', '@types/node', 'rollup', '@rollup/plugin-typescript', 'tslib'],
       expect.objectContaining({
         cwd: join(tempDir, 'demo-rollup'),
         stdio: 'inherit',
@@ -313,10 +305,10 @@ describe.sequential('npmPackageAdapter', () => {
       await readFile(join(projectPath, 'package.json'), 'utf8')
     );
 
-    expect(generatedPackageJson.scripts.lint).toBe('eslint "src/**/*.js"');
+    expect(generatedPackageJson.scripts.lint).toBe('eslint .');
     expect(mocks.exec).toHaveBeenCalledWith(
       'npm',
-      ['install', '--save-dev', ...getEslintPackages({ typescript: false })],
+      ['install', '--save-dev', 'eslint', '@eslint/js', 'globals'],
       expect.objectContaining({
         cwd: projectPath,
         stdio: 'inherit',

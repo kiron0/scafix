@@ -1,11 +1,16 @@
+import { readFile, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { promptNuxtCustomizations } from '../prompts/customizations.js';
 import type { CreateOptions, StackAdapter } from '../types/stack.js';
 import { CliExitError } from '../utils/cli-error.js';
 import { exec } from '../utils/exec.js';
 import { logger } from '../utils/logger.js';
-import { validateDirectory, validateProjectName } from '../utils/validate.js';
-import { reconcileGeneratedPackageJsonName, runScaffold } from './shared/scaffold.js';
+import { pathExists, validateDirectory, validateProjectName } from '../utils/validate.js';
+import {
+  ensureProjectDependencies,
+  reconcileGeneratedPackageJsonName,
+  runScaffold,
+} from './shared/scaffold.js';
 import {
   assertSupportedStackOverrides,
   resolveChoiceOverride,
@@ -16,6 +21,24 @@ function resolveNuxtTemplateOverride(
   value: unknown
 ): Awaited<ReturnType<typeof promptNuxtCustomizations>>['template'] | undefined {
   return resolveChoiceOverride(value, 'template', ['minimal', 'content', 'ui']);
+}
+
+async function useBuiltInSqlite(projectPath: string): Promise<void> {
+  const configPath = join(projectPath, 'nuxt.config.ts');
+  if (!pathExists(configPath)) {
+    return;
+  }
+
+  const config = await readFile(configPath, 'utf8');
+  const end = config.lastIndexOf('})');
+  if (end === -1 || /^\s*content:/m.test(config) || !config.includes('@nuxt/content')) {
+    return;
+  }
+
+  await writeFile(
+    configPath,
+    `${config.slice(0, end)}  content: { experimental: { sqliteConnector: 'native' } },\n${config.slice(end)}`
+  );
 }
 
 export const nuxtAdapter: StackAdapter = {
@@ -87,6 +110,10 @@ export const nuxtAdapter: StackAdapter = {
     await runScaffold(projectPath, async () => {
       await exec(cmd, args, { cwd: process.cwd(), stdio: 'inherit' });
       await reconcileGeneratedPackageJsonName(projectPath, projectName, directory);
+      await ensureProjectDependencies(projectPath, packageManager);
+      if (customizations.template === 'content') {
+        await useBuiltInSqlite(projectPath);
+      }
     });
   },
 };

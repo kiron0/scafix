@@ -81,7 +81,7 @@ export const fastifyAdapter: StackAdapter = {
     const projectPath = join(process.cwd(), directory);
 
     await runScaffold(projectPath, async () => {
-      await exec('npx', ['--yes', 'fastify-cli', 'generate', directory, ...langFlag], {
+      await exec('npx', ['--yes', 'fastify-cli@latest', 'generate', directory, ...langFlag], {
         cwd: process.cwd(),
         stdio: 'inherit',
       });
