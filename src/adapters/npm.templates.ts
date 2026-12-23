@@ -7,7 +7,7 @@ import {
 } from '../utils/package-manager.js';
 import type { PackageManager, YarnFlavor } from '../utils/package-manager.js';
 import type { ProjectFiles } from './shared/templates.js';
-import { createEslintConfig, createPrettierFiles, toJson } from './shared/templates.js';
+import { createEslintFiles, createPrettierFiles, toJson } from './shared/templates.js';
 
 const JEST = 'node --experimental-vm-modules ./node_modules/jest/bin/jest.js';
 const EMIT_TYPES = 'tsc --emitDeclarationOnly --declaration --outDir dist';
@@ -25,14 +25,14 @@ const BUILDS = {
   rollup: {
     exports: ESM_AND_CJS,
     main: 'dist/index.cjs',
-    build: `rollup -c && ${EMIT_TYPES} && node -e "require('fs').copyFileSync('dist/index.d.ts','dist/index.d.cts')"`,
-    dev: 'rollup -c --watch',
+    build: `${EMIT_TYPES} && rollup -c rollup.config.ts`,
+    dev: 'rollup -c rollup.config.ts --watch',
   },
   esbuild: {
     exports: ESM_ONLY,
     main: 'dist/index.js',
-    build: `node build.js && ${EMIT_TYPES}`,
-    dev: 'node build.js --watch',
+    build: `node build.ts && ${EMIT_TYPES}`,
+    dev: 'node build.ts --watch',
   },
   none: { exports: ESM_ONLY, main: 'dist/index.js', build: 'tsc', dev: 'tsc --watch' },
 } as const;
@@ -51,7 +51,8 @@ export default defineConfig({
 `,
   },
   rollup: {
-    'rollup.config.js': `import typescript from '@rollup/plugin-typescript';
+    'rollup.config.ts': `import { copyFile } from 'node:fs/promises';
+import typescript from '@rollup/plugin-typescript';
 import { defineConfig } from 'rollup';
 
 export default defineConfig({
@@ -60,12 +61,18 @@ export default defineConfig({
     { file: 'dist/index.js', format: 'esm', sourcemap: true },
     { file: 'dist/index.cjs', format: 'cjs', sourcemap: true, exports: 'named' },
   ],
-  plugins: [typescript()],
+  plugins: [
+    typescript(),
+    {
+      name: 'cjs-types',
+      closeBundle: () => copyFile('dist/index.d.ts', 'dist/index.d.cts'),
+    },
+  ],
 });
 `,
   },
   esbuild: {
-    'build.js': `import { context } from 'esbuild';
+    'build.ts': `import { context } from 'esbuild';
 
 const ctx = await context({
   entryPoints: ['src/index.ts'],
@@ -110,14 +117,18 @@ describe('greet', () => {
   };
 
   if (options.testFramework === 'jest') {
-    files['jest.config.js'] = options.typescript
-      ? `export default {
+    files[`jest.config.${ext}`] = options.typescript
+      ? `import type { Config } from 'jest';
+
+const config: Config = {
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
   extensionsToTreatAsEsm: ['.ts'],
   moduleNameMapper: { '^(\\\\.{1,2}/.*)\\\\.js$': '$1' },
   transform: { '^.+\\\\.ts$': ['ts-jest', { useESM: true }] },
 };
+
+export default config;
 `
       : `export default {
   testEnvironment: 'node',
@@ -228,7 +239,7 @@ export function createNpmPackageFiles(
           ...BUILD_FILES[options.buildTool],
         }
       : {}),
-    ...(options.eslint ? { 'eslint.config.js': createEslintConfig(typescript) } : {}),
+    ...(options.eslint ? createEslintFiles(typescript) : {}),
     ...(options.prettier ? createPrettierFiles() : {}),
     ...createTestFiles(options),
     [`src/index.${ext}`]: `export function greet(name${typescript ? ': string' : ''})${typescript ? ': string' : ''} {

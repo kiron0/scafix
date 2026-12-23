@@ -99,6 +99,7 @@ describe('npmPackageAdapter', () => {
         '@eslint/js',
         'globals',
         'typescript-eslint',
+        'jiti',
         'jest',
         '@jest/globals',
         'ts-jest',
@@ -109,9 +110,9 @@ describe('npmPackageAdapter', () => {
       })
     );
 
-    expect(await readFile(join(projectPath, 'jest.config.js'), 'utf8')).toContain('ts-jest');
-    await expect(access(join(projectPath, 'eslint.config.js'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'jest.config.js'))).resolves.toBeUndefined();
+    expect(await readFile(join(projectPath, 'jest.config.ts'), 'utf8')).toContain('ts-jest');
+    await expect(access(join(projectPath, 'eslint.config.ts'))).resolves.toBeUndefined();
+    await expect(access(join(projectPath, 'jest.config.ts'))).resolves.toBeUndefined();
   }, 30_000);
 
   it('prints next steps without a redundant install command', async () => {

@@ -77,7 +77,7 @@ describe('expressAdapter', () => {
       await readFile(join(projectPath, 'package.json'), 'utf8')
     );
 
-    await expect(access(join(projectPath, 'eslint.config.js'))).resolves.toBeUndefined();
+    await expect(access(join(projectPath, 'eslint.config.ts'))).resolves.toBeUndefined();
     expect(generatedPackageJson.scripts.lint).toBe('eslint .');
     expect(mocks.exec).toHaveBeenCalledWith(
       'npm',
@@ -92,6 +92,7 @@ describe('expressAdapter', () => {
         '@eslint/js',
         'globals',
         'typescript-eslint',
+        'jiti',
       ],
       expect.objectContaining({
         cwd: projectPath,

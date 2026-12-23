@@ -14,8 +14,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "npm run lint && npm run typecheck && npm run test && npm run build",
-    "test:smoke": "node scripts/run-network-smoke.mjs",
-    "test:smoke:quick": "node scripts/run-network-smoke.mjs --profile quick --package-managers npm"
+    "test:smoke": "node scripts/run-network-smoke.ts",
+    "test:smoke:quick": "node scripts/run-network-smoke.ts --profile quick --package-managers npm"
   },
   "keywords": [
     "cli",
@@ -55,14 +55,14 @@
     "@types/node": "^26.6.12",
     "@types/semver": "^7.8.0",
     "@types/validate-npm-package-name": "^4.0.2",
-    "@typescript-eslint/eslint-plugin": "^8.77.0",
-    "@typescript-eslint/parser": "^8.77.0",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
+    "jiti": "^2.7.0",
     "prettier": "^3.10.3",
     "terser": "^5.51.4",
     "tsup": "^9.0.0",
     "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }
 }

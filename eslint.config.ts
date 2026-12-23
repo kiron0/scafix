@@ -1,11 +1,11 @@
 import js from '@eslint/js';
-import tsPlugin from '@typescript-eslint/eslint-plugin';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
+import tseslint from 'typescript-eslint';
 
 export default defineConfig([
   globalIgnores(['dist', 'node_modules']),
   js.configs.recommended,
-  tsPlugin.configs['flat/recommended'],
+  tseslint.configs.recommended,
   { languageOptions: { globals: globals.node } },
 ]);

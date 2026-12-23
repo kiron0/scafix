@@ -2,7 +2,7 @@ import type { ExpressCustomizations } from '../prompts/customizations.js';
 import { getInstallCommand, getRunCommand } from '../utils/package-manager.js';
 import type { PackageManager } from '../utils/package-manager.js';
 import type { ProjectFiles } from './shared/templates.js';
-import { createEslintConfig, createPrettierFiles, toJson } from './shared/templates.js';
+import { createEslintFiles, createPrettierFiles, toJson } from './shared/templates.js';
 
 interface Resource {
   name: string;
@@ -361,7 +361,7 @@ export function createExpressFiles(
           }),
         }
       : {}),
-    ...(options.eslint ? { 'eslint.config.js': createEslintConfig(typescript) } : {}),
+    ...(options.eslint ? createEslintFiles(typescript) : {}),
     ...(options.prettier ? createPrettierFiles() : {}),
     ...(options.dotenv ? { '.env.example': 'PORT=3000\n' } : {}),
     '.gitignore': 'node_modules\ndist\n.env\n.env.*\n!.env.example\n*.log\n.DS_Store\n',
