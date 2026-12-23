@@ -1,23 +1,14 @@
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { access, chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { APP_CONFIG } from '../../src/config/index.js';
-import { toPlatformCommand } from '../utils/command.js';
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const cliEntry = join(packageRoot, 'dist', 'index.js');
 const cliEntryUrl = pathToFileURL(cliEntry).href;
-
-function execNpmSync(args: string[]): string {
-  return execFileSync(...toPlatformCommand('npm', args), {
-    cwd: packageRoot,
-    encoding: 'utf8',
-    stdio: 'pipe',
-  });
-}
 
 function runCli(args: string[]) {
   return spawnSync(process.execPath, [cliEntry, ...args], {
@@ -28,10 +19,6 @@ function runCli(args: string[]) {
 }
 
 describe('built CLI root wiring', () => {
-  beforeAll(() => {
-    execNpmSync(['run', 'build']);
-  }, 30_000);
-
   it('advertises root-level project options in help output', () => {
     const result = runCli(['--help']);
 
