@@ -1,10 +1,10 @@
 {
   "name": "scafix",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "description": "A universal scaffolding CLI that initializes modern application stacks through a single, consistent interface",
   "type": "module",
   "bin": {
-    "scafix": "./dist/index.js"
+    "scafix": "dist/index.js"
   },
   "scripts": {
     "start": "node dist/index.js",

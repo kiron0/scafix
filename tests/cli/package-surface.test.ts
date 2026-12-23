@@ -14,6 +14,7 @@ function execNpmSync(args: string[]): string {
   return execFileSync(...toPlatformCommand('npm', args), {
     cwd: packageRoot,
     encoding: 'utf8',
+    env: { ...process.env, npm_config_dry_run: 'false' },
     stdio: 'pipe',
   });
 }
@@ -90,7 +91,7 @@ describe('package surface', () => {
     const packedCliEntry = extractPackedFile('package/dist/index.js');
     const packedReadme = extractPackedFile('package/README.md');
 
-    expect(packedPackageJson.bin?.scafix).toBe('./dist/index.js');
+    expect(packedPackageJson.bin?.scafix).toBe('dist/index.js');
     expect(packedCliEntry.startsWith('#!/usr/bin/env node')).toBe(true);
     for (const command of documentedCommands) {
       expect(packedReadme).toContain(command);

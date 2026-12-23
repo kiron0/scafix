@@ -143,16 +143,10 @@ describe('viteReactAdapter', () => {
         stdio: 'pipe',
       })
     );
-    expect(mocks.exec).toHaveBeenCalledWith(
-      process.platform === 'win32'
-        ? join(projectPath, 'node_modules', '.bin', 'tailwindcss.cmd')
-        : join(projectPath, 'node_modules', '.bin', 'tailwindcss'),
-      ['init', '-p'],
-      expect.objectContaining({
-        cwd: projectPath,
-        stdio: 'pipe',
-      })
-    );
+    expect(await readFile(join(projectPath, 'tailwind.config.js'), 'utf8')).toContain('content');
+    expect(JSON.parse(await readFile(join(projectPath, '.postcssrc.json'), 'utf8'))).toEqual({
+      plugins: { autoprefixer: {}, tailwindcss: {} },
+    });
     expect(mocks.exec).toHaveBeenCalledWith(
       'pnpm',
       ['add', '-D', 'prettier'],
@@ -165,6 +159,29 @@ describe('viteReactAdapter', () => {
     expect(await readFile(join(projectPath, 'src', 'index.css'), 'utf8')).toContain(
       '@tailwind base;'
     );
+  });
+
+  it('writes the Tailwind v3 config in TypeScript for TypeScript projects', async () => {
+    mocks.promptViteReactCustomizations.mockResolvedValue({
+      framework: 'react',
+      prettier: false,
+      shadcn: false,
+      tailwind: true,
+      tailwindVersion: 'v3',
+      typescript: true,
+    });
+
+    await viteReactAdapter.create({
+      packageManager: 'npm',
+      projectName: 'demo-vite-tw3',
+      yes: true,
+    });
+
+    const projectPath = join(tempDir, 'demo-vite-tw3');
+    expect(await readFile(join(projectPath, 'tailwind.config.ts'), 'utf8')).toContain(
+      'const config: Config'
+    );
+    await expect(access(join(projectPath, 'tailwind.config.js'))).rejects.toThrow();
   });
 
   it('rejects shadcn with Tailwind v3 before creating anything', async () => {
@@ -484,14 +501,7 @@ describe('viteReactAdapter', () => {
       packageManager: 'pnpm',
     },
     {
-      args: [
-        'create',
-        'vite',
-        'demo-vite-yarn',
-        '--template',
-        'react-ts',
-        '--no-interactive',
-      ],
+      args: ['create', 'vite', 'demo-vite-yarn', '--template', 'react-ts', '--no-interactive'],
       cmd: 'yarn',
       packageManager: 'yarn',
     },

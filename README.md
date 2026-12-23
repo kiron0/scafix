@@ -84,4 +84,4 @@ These work with every stack. Each stack also has its own, listed in the [stack g
 
 ## Links
 
-[Website](https://scafix.js.org) · [Report a bug](https://github.com/kiron0/scafix/issues) · [Contribute](https://github.com/kiron0/scafix/blob/main/CONTRIBUTING.md) · [MIT license](https://github.com/kiron0/scafix/blob/main/LICENSE)
+[Website](https://scafix.js.org) · [Changelog](https://github.com/kiron0/scafix/blob/main/CHANGELOG.md) · [Report a bug](https://github.com/kiron0/scafix/issues) · [Contribute](https://github.com/kiron0/scafix/blob/main/CONTRIBUTING.md) · [MIT license](https://github.com/kiron0/scafix/blob/main/LICENSE)

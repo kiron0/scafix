@@ -33,15 +33,6 @@ async function detectViteConfigPath(projectPath: string): Promise<string | null>
   return null;
 }
 
-function getLocalBinaryPath(projectPath: string, binaryName: string): string {
-  return join(
-    projectPath,
-    'node_modules',
-    '.bin',
-    process.platform === 'win32' ? `${binaryName}.cmd` : binaryName
-  );
-}
-
 function resolveBooleanOverride(value: unknown): boolean | undefined {
   return typeof value === 'boolean' ? value : undefined;
 }
@@ -305,7 +296,11 @@ async function setupTailwindV4(projectPath: string, packageManager: PackageManag
   }
 }
 
-async function setupTailwindV3(projectPath: string, packageManager: PackageManager): Promise<void> {
+async function setupTailwindV3(
+  projectPath: string,
+  packageManager: PackageManager,
+  typescript: boolean
+): Promise<void> {
   await runStep(
     {
       start: 'Installing Tailwind CSS v3...',
@@ -319,33 +314,38 @@ async function setupTailwindV3(projectPath: string, packageManager: PackageManag
       })
   );
 
-  await exec(getLocalBinaryPath(projectPath, 'tailwindcss'), ['init', '-p'], {
-    cwd: projectPath,
-    stdio: 'pipe',
-  });
-
+  const content = "content: ['./index.html', './src/**/*.{js,ts,jsx,tsx,vue}']";
   await writeFile(
-    join(projectPath, 'tailwind.config.js'),
-    `/** @type {import('tailwindcss').Config} */
-export default {
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx,vue}",
-  ],
-  theme: {
-    extend: {},
-  },
-  plugins: [],
+    join(projectPath, `tailwind.config.${typescript ? 'ts' : 'js'}`),
+    typescript
+      ? `import type { Config } from 'tailwindcss';
+
+const config: Config = {
+  ${content},
+  theme: { extend: {} },
+};
+
+export default config;
+`
+      : `export default {
+  ${content},
+  theme: { extend: {} },
 };
 `
   );
+  await writeFile(
+    join(projectPath, '.postcssrc.json'),
+    `${JSON.stringify({ plugins: { tailwindcss: {}, autoprefixer: {} } }, null, 2)}\n`
+  );
 
   const cssPath = await detectViteStylesheetPath(projectPath);
-  if (cssPath && pathExists(cssPath)) {
-    let css = await readFile(cssPath, 'utf-8');
+  if (cssPath) {
+    const css = await readFile(cssPath, 'utf-8');
     if (!css.includes('@tailwind base')) {
-      css = `@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n${css}`;
-      await writeFile(cssPath, css);
+      await writeFile(
+        cssPath,
+        `@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\n${css}`
+      );
     }
   }
 }
@@ -446,7 +446,7 @@ export const viteReactAdapter: StackAdapter = {
       let tailwindAdded = false;
       if (customizations.tailwind) {
         if (customizations.tailwindVersion === 'v3') {
-          await setupTailwindV3(projectPath, packageManager);
+          await setupTailwindV3(projectPath, packageManager, customizations.typescript);
         } else {
           await setupTailwindV4(projectPath, packageManager);
         }
