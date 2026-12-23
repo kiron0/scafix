@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile, rm } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { parsePackSummary } from '../utils/scaffold.js';
 import { toPlatformCommand } from '../utils/command.js';
 
@@ -56,10 +56,6 @@ function extractPackedFile(relativePath: string): string {
 }
 
 describe('package surface', () => {
-  beforeAll(() => {
-    execNpmSync(['run', 'build']);
-  }, 30_000);
-
   afterEach(async () => {
     if (packedTarballPath) {
       await rm(packedTarballPath, { force: true });
