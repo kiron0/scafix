@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { useEphemeralPackageManagerCache } from './utils/package-manager-cache.js';
-import { isQuickSmokeProfile } from './utils/profile.js';
+import { REMOVE_OPTIONS, SMOKE_TIMEOUT, isQuickSmokeProfile } from './utils/profile.js';
 import { runGeneratedCommand } from '../utils/scaffold.js';
 import { toPlatformCommand } from '../utils/command.js';
 
@@ -65,36 +65,42 @@ describeIf('built CLI smoke', () => {
   });
 
   afterEach(async () => {
-    await rm(tempDir, { force: true, recursive: true });
+    await rm(tempDir, REMOVE_OPTIONS);
   });
 
-  it('scaffolds an external Astro project through the built CLI without creating a git repository when --no-git is used', async () => {
-    const projectName = 'smoke-cli-astro';
-    const result = runBuiltCli(
-      [
-        'create',
-        'astro',
-        '--name',
-        projectName,
-        '--template',
-        'minimal',
-        '--yes',
-        '--no-git',
-        '--package-manager',
-        'npm',
-      ],
-      tempDir
-    );
+  it(
+    'scaffolds an external Astro project through the built CLI without creating a git repository when --no-git is used',
+    async () => {
+      const projectName = 'smoke-cli-astro';
+      const result = runBuiltCli(
+        [
+          'create',
+          'astro',
+          '--name',
+          projectName,
+          '--template',
+          'minimal',
+          '--yes',
+          '--no-git',
+          '--package-manager',
+          'npm',
+        ],
+        tempDir
+      );
 
-    expect(result.status).toBe(0);
-    const projectPath = join(tempDir, projectName);
-    await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, 'src', 'pages', 'index.astro'))).resolves.toBeUndefined();
-    await expect(access(join(projectPath, '.git'))).rejects.toThrow();
+      expect(result.status).toBe(0);
+      const projectPath = join(tempDir, projectName);
+      await expect(access(join(projectPath, 'package.json'))).resolves.toBeUndefined();
+      await expect(
+        access(join(projectPath, 'src', 'pages', 'index.astro'))
+      ).resolves.toBeUndefined();
+      await expect(access(join(projectPath, '.git'))).rejects.toThrow();
 
-    runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
-    await expect(access(join(projectPath, 'dist', 'index.html'))).resolves.toBeUndefined();
-  }, 300_000);
+      runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
+      await expect(access(join(projectPath, 'dist', 'index.html'))).resolves.toBeUndefined();
+    },
+    SMOKE_TIMEOUT
+  );
 
   itFullIf(
     'scaffolds through the built CLI without creating a git repository when --no-git is used',
@@ -109,7 +115,7 @@ describeIf('built CLI smoke', () => {
       await expect(access(join(tempDir, projectName, 'package.json'))).resolves.toBeUndefined();
       await expect(access(join(tempDir, projectName, '.git'))).rejects.toThrow();
     },
-    300_000
+    SMOKE_TIMEOUT
   );
 
   it('cleans up nested parent directories when an express scaffold fails through the built CLI', async () => {

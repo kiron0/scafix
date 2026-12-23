@@ -99,7 +99,8 @@ describe('shared scaffold helpers', () => {
     const projectPath = await mkdtemp(join(tmpdir(), 'scafix-shared-scaffold-'));
     tempDirs.push(projectPath);
     mocks.exec.mockClear();
-    await mkdir(join(projectPath, 'node_modules'));
+    await writeFile(join(projectPath, 'package.json'), '{"dependencies":{"astro":"^7"}}');
+    await mkdir(join(projectPath, 'node_modules', 'astro'), { recursive: true });
 
     await ensureProjectDependencies(projectPath, 'npm');
 
@@ -115,6 +116,18 @@ describe('shared scaffold helpers', () => {
 
     const isRenamed = await reconcileGeneratedPackageJsonName(projectPath, 'web', 'web');
     await ensureProjectDependencies(projectPath, 'npm', isRenamed);
+
+    expect(mocks.exec).toHaveBeenCalledWith('npm', ['install'], expect.anything());
+  });
+
+  it('finishes an install that upstream gave up on', async () => {
+    const projectPath = await mkdtemp(join(tmpdir(), 'scafix-shared-scaffold-'));
+    tempDirs.push(projectPath);
+    mocks.exec.mockClear();
+    await writeFile(join(projectPath, 'package.json'), '{"dependencies":{"astro":"^7"}}');
+    await mkdir(join(projectPath, 'node_modules', 'sharp'), { recursive: true });
+
+    await ensureProjectDependencies(projectPath, 'npm');
 
     expect(mocks.exec).toHaveBeenCalledWith('npm', ['install'], expect.anything());
   });

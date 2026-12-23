@@ -163,6 +163,33 @@ export async function installProjectDependencies(
   });
 }
 
+function isPackageInstalled(directory: string, name: string): boolean {
+  if (pathExists(join(directory, 'node_modules', name))) {
+    return true;
+  }
+
+  const parentDirectory = dirname(directory);
+  return parentDirectory !== directory && isPackageInstalled(parentDirectory, name);
+}
+
+async function hasInstalledDependencies(projectPath: string): Promise<boolean> {
+  if (pathExists(join(projectPath, '.pnp.cjs'))) {
+    return true;
+  }
+
+  if (!pathExists(join(projectPath, 'node_modules'))) {
+    return false;
+  }
+
+  const { dependencies, devDependencies } = JSON.parse(
+    await readFile(join(projectPath, 'package.json'), 'utf8')
+  ) as Partial<Record<'dependencies' | 'devDependencies', Record<string, string>>>;
+
+  return Object.keys({ ...dependencies, ...devDependencies }).every((name) =>
+    isPackageInstalled(projectPath, name)
+  );
+}
+
 export async function ensureProjectDependencies(
   projectPath: string,
   packageManager: PackageManager,
@@ -170,8 +197,7 @@ export async function ensureProjectDependencies(
 ): Promise<void> {
   await configureYarn(projectPath, packageManager);
 
-  const installedPaths = ['node_modules', '.pnp.cjs'];
-  const isInstalled = installedPaths.some((path) => pathExists(join(projectPath, path)));
+  const isInstalled = await hasInstalledDependencies(projectPath);
   if (isInstalled && !isRenamed && !usesModernYarn(projectPath, packageManager)) {
     return;
   }

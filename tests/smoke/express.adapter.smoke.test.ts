@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expressAdapter } from '../../src/adapters/express.adapter.js';
 import { useEphemeralPackageManagerCache } from './utils/package-manager-cache.js';
-import { isQuickSmokeProfile } from './utils/profile.js';
+import { REMOVE_OPTIONS, SMOKE_TIMEOUT, isQuickSmokeProfile } from './utils/profile.js';
 import { toPlatformCommand } from '../utils/command.js';
 
 const describeIf = process.env.SCAFIX_RUN_NETWORK_SMOKE === '1' ? describe : describe.skip;
@@ -49,7 +49,7 @@ describeIf('express adapter smoke', () => {
 
   afterEach(async () => {
     cwdSpy.mockRestore();
-    await rm(tempDir, { force: true, recursive: true });
+    await rm(tempDir, REMOVE_OPTIONS);
   });
 
   itQuickIf(
@@ -78,7 +78,7 @@ describeIf('express adapter smoke', () => {
       const buildResult = runPackageScript(projectPath, 'build');
       expect(buildResult.status).toBe(0);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   itFullIf(
@@ -107,7 +107,7 @@ describeIf('express adapter smoke', () => {
       const buildResult = runPackageScript(projectPath, 'build');
       expect(buildResult.status).toBe(0);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   itFullIf(
@@ -137,7 +137,7 @@ describeIf('express adapter smoke', () => {
       const buildResult = runPackageScript(projectPath, 'build');
       expect(buildResult.status).toBe(0);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   itFullIf.each([
@@ -180,6 +180,6 @@ describeIf('express adapter smoke', () => {
       const importResult = runNodeModuleImport(projectPath, modulePath);
       expect(importResult.status).toBe(0);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 });

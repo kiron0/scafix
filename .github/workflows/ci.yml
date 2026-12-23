@@ -37,7 +37,7 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -53,3 +53,6 @@ jobs:
 
       - name: Create and build real projects
         run: npm run test:smoke:quick
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}

@@ -11,7 +11,7 @@ import { remixAdapter } from '../../src/adapters/remix.adapter.js';
 import { t3Adapter } from '../../src/adapters/t3.adapter.js';
 import { tauriAdapter } from '../../src/adapters/tauri.adapter.js';
 import { useEphemeralPackageManagerCache } from './utils/package-manager-cache.js';
-import { isQuickSmokeProfile } from './utils/profile.js';
+import { REMOVE_OPTIONS, SMOKE_TIMEOUT, isQuickSmokeProfile } from './utils/profile.js';
 import { runGeneratedCommand } from '../utils/scaffold.js';
 
 const describeIf = process.env.SCAFIX_RUN_NETWORK_SMOKE === '1' ? describe : describe.skip;
@@ -53,7 +53,7 @@ describeIf('additional adapter smoke', () => {
 
   afterEach(async () => {
     cwdSpy.mockRestore();
-    await rm(tempDir, { force: true, recursive: true });
+    await rm(tempDir, REMOVE_OPTIONS);
   });
 
   itQuickNpmIf(
@@ -79,7 +79,7 @@ describeIf('additional adapter smoke', () => {
 
       runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   itNpmIf(
@@ -105,7 +105,7 @@ describeIf('additional adapter smoke', () => {
 
       runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   itNpmIf(
@@ -138,7 +138,7 @@ describeIf('additional adapter smoke', () => {
 
       runGeneratedCommand(projectPath, 'npm', ['run', 'build']);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   itNpmIf(
@@ -161,7 +161,7 @@ describeIf('additional adapter smoke', () => {
       await expect(access(join(projectPath, '.git'))).rejects.toThrow();
       expect(packageJson.name).toBe(projectName);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   itNpmIf(
@@ -186,7 +186,7 @@ describeIf('additional adapter smoke', () => {
 
       runGeneratedCommand(projectPath, 'npm', ['run', 'build:ts']);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   itBunIf(
@@ -209,7 +209,7 @@ describeIf('additional adapter smoke', () => {
       await expect(access(join(projectPath, '.git'))).rejects.toThrow();
       expect(packageJson.name).toBe(projectName);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   itNpmIf(
@@ -232,7 +232,7 @@ describeIf('additional adapter smoke', () => {
       await expect(access(join(projectPath, '.git'))).rejects.toThrow();
       expect(packageJson.name).toBe(projectName);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   itTauriIf(
@@ -257,7 +257,7 @@ describeIf('additional adapter smoke', () => {
       await expect(access(join(projectPath, '.git'))).rejects.toThrow();
       expect(packageJson.name).toBe(projectName);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 
   itNpmIf(
@@ -281,6 +281,6 @@ describeIf('additional adapter smoke', () => {
       await expect(access(join(projectPath, '.git'))).rejects.toThrow();
       expect(packageJson.name).toBe(projectName);
     },
-    300000
+    SMOKE_TIMEOUT
   );
 });
