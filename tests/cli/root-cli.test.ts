@@ -5,22 +5,14 @@ import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { APP_CONFIG } from '../../src/config/index.js';
+import { toPlatformCommand } from '../utils/command.js';
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const cliEntry = join(packageRoot, 'dist', 'index.js');
 const cliEntryUrl = pathToFileURL(cliEntry).href;
-const windowsShell = process.env.ComSpec ?? 'cmd.exe';
 
 function execNpmSync(args: string[]): string {
-  if (process.platform === 'win32') {
-    return execFileSync(windowsShell, ['/d', '/s', '/c', 'npm', ...args], {
-      cwd: packageRoot,
-      encoding: 'utf8',
-      stdio: 'pipe',
-    });
-  }
-
-  return execFileSync('npm', args, {
+  return execFileSync(...toPlatformCommand('npm', args), {
     cwd: packageRoot,
     encoding: 'utf8',
     stdio: 'pipe',

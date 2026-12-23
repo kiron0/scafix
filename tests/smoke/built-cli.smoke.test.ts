@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { useEphemeralPackageManagerCache } from './utils/package-manager-cache.js';
 import { isQuickSmokeProfile } from './utils/profile.js';
 import { runGeneratedCommand } from '../utils/scaffold.js';
+import { toPlatformCommand } from '../utils/command.js';
 
 const describeIf = process.env.SCAFIX_RUN_NETWORK_SMOKE === '1' ? describe : describe.skip;
 useEphemeralPackageManagerCache();
@@ -48,7 +49,7 @@ describeIf('built CLI smoke', () => {
   let tempDir: string;
 
   beforeAll(() => {
-    const buildResult = spawnSync('npm', ['run', 'build'], {
+    const buildResult = spawnSync(...toPlatformCommand('npm', ['run', 'build']), {
       cwd: packageRoot,
       encoding: 'utf8',
       stdio: 'pipe',

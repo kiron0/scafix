@@ -34,3 +34,22 @@ jobs:
 
       - name: Test
         run: npm test
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Test
+        run: npm test
+
+      - name: Create and build real projects
+        run: npm run test:smoke:quick

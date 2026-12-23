@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expressAdapter } from '../../src/adapters/express.adapter.js';
 import { useEphemeralPackageManagerCache } from './utils/package-manager-cache.js';
 import { isQuickSmokeProfile } from './utils/profile.js';
+import { toPlatformCommand } from '../utils/command.js';
 
 const describeIf = process.env.SCAFIX_RUN_NETWORK_SMOKE === '1' ? describe : describe.skip;
 useEphemeralPackageManagerCache();
@@ -13,7 +15,7 @@ const itQuickIf = isQuickSmokeProfile ? it : it.skip;
 const itFullIf = isQuickSmokeProfile ? it.skip : it;
 
 function runPackageScript(projectPath: string, script: string) {
-  return spawnSync('npm', ['run', script], {
+  return spawnSync(...toPlatformCommand('npm', ['run', script]), {
     cwd: projectPath,
     encoding: 'utf8',
     stdio: 'pipe',
@@ -26,7 +28,7 @@ function runNodeModuleImport(projectPath: string, modulePath: string) {
     [
       '--input-type=module',
       '-e',
-      `import(${JSON.stringify(modulePath)}).then(() => process.exit(0))`,
+      `import(${JSON.stringify(pathToFileURL(resolve(projectPath, modulePath)).href)}).then(() => process.exit(0))`,
     ],
     {
       cwd: projectPath,

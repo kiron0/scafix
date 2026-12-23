@@ -1,14 +1,5 @@
 import { execFileSync } from 'child_process';
-
-const windowsShell = process.env.ComSpec ?? 'cmd.exe';
-
-function execNpmSync(args: string[], options: Parameters<typeof execFileSync>[2]): string {
-  if (process.platform === 'win32') {
-    return execFileSync(windowsShell, ['/d', '/s', '/c', 'npm', ...args], options);
-  }
-
-  return execFileSync('npm', args, options);
-}
+import { toPlatformCommand } from './command.js';
 
 export interface PackSummary {
   filename: string;
@@ -21,11 +12,14 @@ export function parsePackSummary(packOutput: string): PackSummary {
 }
 
 export function getPackedFileNames(projectPath: string, cachePath: string): string[] {
-  const packOutput = execNpmSync(['pack', '--dry-run', '--json', '--cache', cachePath], {
-    cwd: projectPath,
-    encoding: 'utf8',
-    stdio: 'pipe',
-  });
+  const packOutput = execFileSync(
+    ...toPlatformCommand('npm', ['pack', '--dry-run', '--json', '--cache', cachePath]),
+    {
+      cwd: projectPath,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    }
+  );
 
   return (parsePackSummary(packOutput).files ?? []).map((file) => file.path);
 }
@@ -37,7 +31,7 @@ export function runGeneratedCommand(
   extraEnv: NodeJS.ProcessEnv = {}
 ): string {
   try {
-    return execFileSync(command, args, {
+    return execFileSync(...toPlatformCommand(command, args), {
       cwd: projectPath,
       encoding: 'utf8',
       env: {

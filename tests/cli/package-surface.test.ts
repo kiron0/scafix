@@ -4,22 +4,14 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { parsePackSummary } from '../utils/scaffold.js';
+import { toPlatformCommand } from '../utils/command.js';
 
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const readmePath = join(packageRoot, 'README.md');
 const packCachePath = join(packageRoot, '.npm-pack-cache');
-const windowsShell = process.env.ComSpec ?? 'cmd.exe';
 
 function execNpmSync(args: string[]): string {
-  if (process.platform === 'win32') {
-    return execFileSync(windowsShell, ['/d', '/s', '/c', 'npm', ...args], {
-      cwd: packageRoot,
-      encoding: 'utf8',
-      stdio: 'pipe',
-    });
-  }
-
-  return execFileSync('npm', args, {
+  return execFileSync(...toPlatformCommand('npm', args), {
     cwd: packageRoot,
     encoding: 'utf8',
     stdio: 'pipe',
